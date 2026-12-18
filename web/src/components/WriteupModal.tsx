@@ -4,8 +4,9 @@ import { useState } from "react";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import * as Dialog from "@radix-ui/react-dialog";
 import * as Tabs from "@radix-ui/react-tabs";
-import { BookOpenCheck, MessageSquarePlus, X } from "lucide-react";
+import { BookOpenCheck, FileX2, MessageSquarePlus, X } from "lucide-react";
 import { apiFetch, ApiProblemError, StudyNote, WriteupData } from "@/lib/api";
+import { writeupMeta } from "@/lib/semantic";
 import { useAuth } from "./AuthProvider";
 import { MarkdownView } from "./MarkdownView";
 
@@ -14,12 +15,16 @@ export function WriteupModal({
   challengeTitle,
   isSolved,
   alreadyRevealed,
+  hasWriteup = true,
+  studyNotesCount = 0,
   onRevealed,
 }: {
   challengeId: string;
   challengeTitle: string;
   isSolved: boolean;
   alreadyRevealed: boolean;
+  hasWriteup?: boolean;
+  studyNotesCount?: number;
   onRevealed?: () => Promise<void> | void;
 }) {
   const { user, openAuthModal } = useAuth();
@@ -56,7 +61,7 @@ export function WriteupModal({
   };
 
   const handleTriggerClick = () => {
-    if (isSolved || alreadyRevealed) {
+    if (!hasWriteup || isSolved || alreadyRevealed) {
       void loadAndOpen(false);
     } else {
       setConfirmOpen(true);
@@ -83,16 +88,36 @@ export function WriteupModal({
     }
   };
 
+  const wu = writeupMeta({ hasWriteup, isSolved, writeupRevealed: alreadyRevealed });
+  const triggerLabel = !hasWriteup
+    ? studyNotesCount > 0
+      ? `Notes (${studyNotesCount})`
+      : "No Writeup · Notes"
+    : alreadyRevealed && !isSolved
+      ? "Writeup (Revealed)"
+      : isSolved
+        ? "Walkthrough"
+        : "Show Writeup";
+
   return (
     <>
       <button
         type="button"
         onClick={handleTriggerClick}
         disabled={loading}
-        className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-[var(--eh-border-strong)] bg-[var(--eh-surface-2)] px-3 text-xs font-medium text-[var(--eh-text-primary)] hover:bg-[#1d2635]"
+        className={`inline-flex min-h-10 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors ${wu.buttonClass}`}
       >
-        <BookOpenCheck className="size-3.5 text-[var(--eh-accent)]" />
-        <span>{loading ? "Loading..." : "Show Writeup"}</span>
+        {hasWriteup ? (
+          <BookOpenCheck className="size-3.5" />
+        ) : (
+          <FileX2 className="size-3.5" />
+        )}
+        <span>{loading ? "Loading..." : triggerLabel}</span>
+        {hasWriteup && studyNotesCount > 0 && (
+          <span className="ml-0.5 rounded bg-black/30 px-1.5 py-0.5 font-mono-data text-[10px]">
+            {studyNotesCount} notes
+          </span>
+        )}
       </button>
 
       <AlertDialog.Root open={confirmOpen} onOpenChange={setConfirmOpen}>
@@ -121,7 +146,7 @@ export function WriteupModal({
                     setConfirmOpen(false);
                     void loadAndOpen(true);
                   }}
-                  className="min-h-10 rounded-lg bg-[var(--eh-accent)] px-3 text-xs font-semibold text-slate-950 hover:bg-[var(--eh-accent-hover)]"
+                  className="min-h-10 rounded-lg bg-[var(--eh-cta-bg)] px-3 text-xs font-semibold text-[var(--eh-cta-fg)] hover:bg-[var(--eh-cta-hover)]"
                 >
                   Show Walkthrough
                 </button>
@@ -153,7 +178,7 @@ export function WriteupModal({
               </Dialog.Close>
             </div>
 
-            <Tabs.Root defaultValue="official" className="flex min-h-0 flex-1 flex-col">
+            <Tabs.Root defaultValue={hasWriteup ? "official" : "notes"} className="flex min-h-0 flex-1 flex-col">
               <Tabs.List className="flex gap-2 border-b border-[var(--eh-border)] bg-[var(--eh-inset)] px-6 py-2">
                 <Tabs.Trigger
                   value="official"
@@ -199,7 +224,7 @@ export function WriteupModal({
                     {noteErr && <p className="text-xs text-red-300">{noteErr}</p>}
                     <button
                       type="submit"
-                      className="min-h-10 rounded-lg bg-[var(--eh-accent)] px-4 text-xs font-semibold text-slate-950 hover:bg-[var(--eh-accent-hover)]"
+                      className="min-h-10 rounded-lg bg-[var(--eh-cta-bg)] px-4 text-xs font-semibold text-[var(--eh-cta-fg)] hover:bg-[var(--eh-cta-hover)]"
                     >
                       Post Study Note
                     </button>

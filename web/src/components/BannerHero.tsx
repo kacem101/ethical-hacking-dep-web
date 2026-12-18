@@ -30,7 +30,7 @@ export function BannerHero({
           <div className="flex flex-wrap items-center gap-3 pt-1">
             <Link
               href="/topics"
-              className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[var(--eh-accent)] px-4 text-sm font-semibold text-slate-950 transition-colors hover:bg-[var(--eh-accent-hover)] active:scale-[0.98]"
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[var(--eh-cta-bg)] px-4 text-sm font-semibold text-[var(--eh-cta-fg)] transition-colors hover:bg-[var(--eh-cta-hover)] active:scale-[0.98]"
             >
               <span>Browse {topicsCount} Topics</span>
               <ArrowRight className="size-4" />
@@ -39,7 +39,7 @@ export function BannerHero({
               href="/contribute"
               className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[var(--eh-border-strong)] bg-[var(--eh-surface-2)] px-4 text-sm font-medium text-[var(--eh-text-primary)] hover:bg-[#1e2736]"
             >
-              <Terminal className="size-4 text-[var(--eh-accent)]" />
+              <Terminal className="size-4 text-sky-400" />
               <span>Share a Challenge ({challengesCount} live)</span>
             </Link>
           </div>

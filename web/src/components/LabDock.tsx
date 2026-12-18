@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import { Check, Clock, Copy, ExternalLink, Flag, Lightbulb, Play, Plus, Square } from "lucide-react";
 import {
@@ -10,6 +11,14 @@ import {
   ChallengeDetail,
   LabInstance,
 } from "@/lib/api";
+import {
+  challengeSolveMeta,
+  difficultyBadgeClass,
+  driverBadgeClass,
+  formatCountdown,
+  writeupMeta,
+} from "@/lib/semantic";
+import { useActiveInstances } from "./ActiveInstancesProvider";
 import { useAuth } from "./AuthProvider";
 import { WriteupModal } from "./WriteupModal";
 
@@ -21,6 +30,7 @@ export function LabDock({
   onUpdated: () => Promise<void> | void;
 }) {
   const { user, openAuthModal } = useAuth();
+  const { refreshInstances } = useActiveInstances();
   const [instance, setInstance] = useState<LabInstance | null>(challenge.activeInstance ?? null);
   const [launching, setLaunching] = useState(false);
   const [stopping, setStopping] = useState(false);
@@ -57,6 +67,7 @@ export function LabDock({
         }
         if (parsed.status === "expired") {
           setInstance(null);
+          void refreshInstances();
         }
       } catch {
         setEvents((prev) => [...prev.slice(-24), ev.data]);
@@ -68,14 +79,11 @@ export function LabDock({
       es.close();
     };
     return () => es.close();
-  }, [instance]);
+  }, [instance, refreshInstances]);
 
   const remainingLabel = useMemo(() => {
     if (!instance) return "--:--";
-    const diffSec = Math.max(0, Math.floor((new Date(instance.expiresAtUtc).getTime() - nowMs) / 1000));
-    const m = Math.floor(diffSec / 60);
-    const s = diffSec % 60;
-    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+    return formatCountdown(instance.expiresAtUtc, nowMs);
   }, [instance, nowMs]);
 
   const copyText = (key: string, val: string) => {
@@ -97,6 +105,7 @@ export function LabDock({
         method: "POST",
       });
       setInstance(created);
+      await refreshInstances();
       await onUpdated();
     } catch (err) {
       setError(err instanceof ApiProblemError ? err.detail || err.title : "Unable to launch lab.");
@@ -110,6 +119,7 @@ export function LabDock({
     try {
       const updated = await apiFetch<LabInstance>(`/api/v1/instances/${instance.id}/extend`, { method: "POST" });
       setInstance(updated);
+      await refreshInstances();
     } catch (err) {
       setError(err instanceof ApiProblemError ? err.detail : "Failed to extend TTL.");
     }
@@ -123,6 +133,7 @@ export function LabDock({
       setInstance(null);
       setEvents([]);
       setStopDialogOpen(false);
+      await refreshInstances();
       await onUpdated();
     } catch (err) {
       setError(err instanceof ApiProblemError ? err.detail : "Failed to stop lab.");
@@ -173,17 +184,21 @@ export function LabDock({
     }
   };
 
+  const solveState = challengeSolveMeta(challenge);
+  const wuState = writeupMeta(challenge);
+
   return (
     <div className="space-y-4 rounded-xl border border-[var(--eh-border)] bg-[var(--eh-surface-1)] p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-lg font-semibold text-balance text-[var(--eh-text-primary)]">{challenge.title}</h3>
-            {challenge.isSolved && (
-              <span className="rounded-md border border-emerald-500/30 bg-emerald-950/50 px-2 py-0.5 font-mono-data text-[11px] font-medium text-emerald-300">
-                {challenge.isGuidedSolve ? "SOLVED · GUIDED" : "SOLVED"}
-              </span>
-            )}
+            <span className={`rounded-md border px-2 py-0.5 font-mono-data text-[11px] font-medium ${solveState.badgeClass}`}>
+              {solveState.label}
+            </span>
+            <span className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${wuState.badgeClass}`}>
+              {wuState.label}
+            </span>
           </div>
           <p className="mt-1 text-sm text-[var(--eh-text-tertiary)] text-pretty">{challenge.summary}</p>
         </div>
@@ -193,24 +208,30 @@ export function LabDock({
           challengeTitle={challenge.title}
           isSolved={challenge.isSolved}
           alreadyRevealed={challenge.writeupRevealed}
+          hasWriteup={challenge.hasWriteup ?? true}
+          studyNotesCount={challenge.studyNotesCount ?? 0}
           onRevealed={onUpdated}
         />
       </div>
 
       <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--eh-text-tertiary)]">
-        <span className="rounded border border-[var(--eh-border)] bg-[var(--eh-surface-2)] px-2 py-1 font-mono-data uppercase">
+        <span className={`rounded border px-2 py-1 font-mono-data uppercase ${driverBadgeClass(challenge.driver)}`}>
           {challenge.driver}
         </span>
-        <span className="rounded border border-[var(--eh-border)] bg-[var(--eh-surface-2)] px-2 py-1 font-mono-data">
+        <span className="rounded border border-[var(--eh-border)] bg-[var(--eh-surface-2)] px-2 py-1 font-mono-data text-[var(--eh-text-secondary)]">
           {challenge.points} pts
         </span>
-        <span className="rounded border border-[var(--eh-border)] bg-[var(--eh-surface-2)] px-2 py-1">
+        <span className={`rounded border px-2 py-1 capitalize ${difficultyBadgeClass(challenge.difficulty)}`}>
           {challenge.difficulty}
         </span>
         {challenge.tags.map((t) => (
-          <span key={t} className="rounded border border-[var(--eh-border)] bg-[var(--eh-inset)] px-2 py-1 font-mono-data">
+          <Link
+            key={t}
+            href={`/?tags=${encodeURIComponent(t)}`}
+            className="rounded border border-[var(--eh-border)] bg-[var(--eh-inset)] px-2 py-1 font-mono-data text-sky-300/90 transition-colors hover:border-sky-500/40 hover:bg-sky-950/35"
+          >
             #{t}
-          </span>
+          </Link>
         ))}
       </div>
 
@@ -224,23 +245,26 @@ export function LabDock({
             type="button"
             onClick={() => void handleLaunch()}
             disabled={launching}
-            className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-lg bg-[var(--eh-accent)] px-4 text-sm font-semibold text-slate-950 transition-colors hover:bg-[var(--eh-accent-hover)] disabled:opacity-50 active:scale-[0.98]"
+            className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-lg bg-[var(--eh-cta-bg)] px-4 text-sm font-semibold text-[var(--eh-cta-fg)] transition-colors hover:bg-[var(--eh-cta-hover)] disabled:opacity-50 active:scale-[0.98]"
           >
             <Play className="size-4" />
             <span>{launching ? "Provisioning lab..." : "Launch Lab Instance"}</span>
           </button>
         </div>
       ) : (
-        <div className="space-y-3 rounded-lg border border-emerald-500/30 bg-[var(--eh-inset)] p-4">
+        <div className="space-y-3 rounded-lg border border-teal-500/35 bg-[var(--eh-inset)] p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <span className="inline-block size-2 rounded-full bg-[var(--eh-accent)]" />
-              <span className="font-mono-data text-xs font-semibold text-[var(--eh-accent)]">
+              <span className="relative flex size-2">
+                <span className="absolute inline-flex size-full animate-ping rounded-full bg-teal-400 opacity-75" />
+                <span className="relative inline-flex size-2 rounded-full bg-teal-400" />
+              </span>
+              <span className="font-mono-data text-xs font-semibold text-teal-300">
                 RUNNING · {instance.shortId}
               </span>
             </div>
-            <div className="flex items-center gap-1.5 font-mono-data text-xs text-[var(--eh-text-secondary)]">
-              <Clock className="size-3.5 text-[var(--eh-warning)]" />
+            <div className="flex items-center gap-1.5 font-mono-data text-xs text-amber-300">
+              <Clock className="size-3.5" />
               <span>TTL {remainingLabel}</span>
             </div>
           </div>
@@ -250,7 +274,7 @@ export function LabDock({
               href={instance.accessUrl}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1.5 font-mono-data text-xs text-emerald-300 hover:underline"
+              className="inline-flex items-center gap-1.5 font-mono-data text-xs text-teal-300 hover:underline"
             >
               <span>{instance.accessUrl}</span>
               <ExternalLink className="size-3.5" />

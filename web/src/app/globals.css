@@ -13,6 +13,14 @@
   --eh-text-muted: #64748b;
   --eh-accent: #10b981;
   --eh-accent-hover: #059669;
+  --eh-cta-bg: #f1f5f9;
+  --eh-cta-hover: #ffffff;
+  --eh-cta-fg: #090c10;
+  --eh-module: #38bdf8;
+  --eh-solved: #10b981;
+  --eh-guided: #f59e0b;
+  --eh-writeup: #a78bfa;
+  --eh-live: #2dd4bf;
   --eh-warning: #f59e0b;
   --eh-danger: #ef4444;
   --eh-cloud: #38bdf8;

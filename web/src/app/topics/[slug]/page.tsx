@@ -1,15 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, CheckCircle2, FileText } from "lucide-react";
+import { ArrowLeft, BookCheck, FileText, ShieldCheck } from "lucide-react";
 import { apiFetch, ChallengeDetail, TopicDetail } from "@/lib/api";
 import { useAuth } from "@/components/AuthProvider";
 import { LabDock } from "@/components/LabDock";
 import { MarkdownView } from "@/components/MarkdownView";
+import { RunningLabsPanel } from "@/components/RunningLabsPanel";
 
-export default function TopicWorkspacePage() {
+function TopicWorkspaceContent() {
   const params = useParams<{ slug: string }>();
   const searchParams = useSearchParams();
   const { user, openAuthModal } = useAuth();
@@ -24,7 +25,8 @@ export default function TopicWorkspacePage() {
     if (!params.slug) return;
     const data = await apiFetch<TopicDetail>(`/api/v1/topics/${params.slug}`);
     setTopic(data);
-    setActiveDocSlug((prev) => prev || data.docs[0]?.slug || "");
+    const qsDoc = searchParams.get("doc");
+    setActiveDocSlug((prev) => qsDoc || prev || data.docs[0]?.slug || "");
     const qsChal = searchParams.get("challenge");
     setSelectedChallengeId((prev) => qsChal || prev || data.challenges[0]?.id || "");
     setLoading(false);
@@ -96,11 +98,31 @@ export default function TopicWorkspacePage() {
             <h1 className="text-2xl font-bold tracking-tight text-balance">{topic.title}</h1>
             <p className="mt-1 max-w-3xl text-sm text-[var(--eh-text-tertiary)] text-pretty">{topic.summary}</p>
           </div>
-          <span className="rounded-md border border-[var(--eh-border)] bg-[var(--eh-surface-1)] px-3 py-1 font-mono-data text-xs uppercase text-[var(--eh-accent)]">
-            {topic.pillar}
-          </span>
+          <div className="flex flex-wrap items-center gap-2 font-mono-data text-xs">
+            <span className="rounded-md border border-sky-500/35 bg-sky-950/45 px-2.5 py-1 text-sky-200">
+              {topic.docs.filter((d) => d.completed).length}/{topic.docs.length} modules read
+            </span>
+            {topic.challenges.length > 0 && (
+              <span className="rounded-md border border-emerald-500/35 bg-emerald-950/45 px-2.5 py-1 text-emerald-200">
+                {topic.challenges.filter((c) => c.isSolved).length}/{topic.challenges.length} labs solved
+              </span>
+            )}
+            <span className="rounded-md border border-[var(--eh-border)] bg-[var(--eh-surface-1)] px-2.5 py-1 uppercase text-[var(--eh-text-secondary)]">
+              {topic.pillar}
+            </span>
+          </div>
         </div>
       </div>
+
+      <RunningLabsPanel
+        compactWhenEmpty
+        onChanged={async () => {
+          await loadTopic();
+          if (selectedChallengeId) {
+            await loadChallengeDetail(selectedChallengeId);
+          }
+        }}
+      />
 
       <div className="grid gap-6 lg:grid-cols-12">
         <section className="space-y-4 lg:col-span-7">
@@ -112,15 +134,20 @@ export default function TopicWorkspacePage() {
                   key={doc.id}
                   type="button"
                   onClick={() => setActiveDocSlug(doc.slug)}
-                  className={`inline-flex min-h-10 items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-colors ${
+                  className={`inline-flex min-h-10 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors ${
                     active
-                      ? "bg-[var(--eh-surface-2)] text-[var(--eh-text-primary)]"
-                      : "text-[var(--eh-text-tertiary)] hover:text-[var(--eh-text-secondary)]"
+                      ? "border-[var(--eh-border-strong)] bg-[var(--eh-surface-2)] text-[var(--eh-text-primary)]"
+                      : doc.completed
+                        ? "border-sky-500/25 bg-sky-950/20 text-sky-200 hover:bg-sky-950/40"
+                        : "border-transparent text-[var(--eh-text-tertiary)] hover:text-[var(--eh-text-secondary)]"
                   }`}
                 >
-                  <FileText className="size-3.5" />
+                  {doc.completed ? (
+                    <BookCheck className="size-3.5 text-sky-400" />
+                  ) : (
+                    <FileText className="size-3.5" />
+                  )}
                   <span>{doc.title}</span>
-                  {doc.completed && <CheckCircle2 className="size-3.5 text-[var(--eh-accent)]" />}
                 </button>
               );
             })}
@@ -136,14 +163,14 @@ export default function TopicWorkspacePage() {
                 <button
                   type="button"
                   onClick={() => void handleMarkDocComplete(currentDoc.slug)}
-                  className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 font-medium ${
+                  className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 font-medium transition-colors ${
                     currentDoc.completed
-                      ? "border border-emerald-500/30 bg-emerald-950/40 text-emerald-300"
+                      ? "border border-sky-500/40 bg-sky-950/50 text-sky-200"
                       : "border border-[var(--eh-border-strong)] bg-[var(--eh-surface-2)] text-[var(--eh-text-primary)] hover:bg-[#1e2736]"
                   }`}
                 >
-                  <CheckCircle2 className="size-3.5" />
-                  <span>{currentDoc.completed ? "Completed" : "Mark module complete"}</span>
+                  <BookCheck className="size-3.5 text-sky-300" />
+                  <span>{currentDoc.completed ? "Module Read" : "Mark module complete"}</span>
                 </button>
               </div>
               <MarkdownView content={currentDoc.markdownBody} />
@@ -161,13 +188,19 @@ export default function TopicWorkspacePage() {
                       key={c.id}
                       type="button"
                       onClick={() => setSelectedChallengeId(c.id)}
-                      className={`min-h-10 rounded-lg px-3 text-xs font-medium ${
+                      className={`inline-flex min-h-10 items-center gap-1.5 rounded-lg px-3 text-xs font-medium ${
                         c.id === selectedChallengeId
                           ? "bg-[var(--eh-surface-2)] text-[var(--eh-text-primary)]"
                           : "text-[var(--eh-text-tertiary)] hover:text-[var(--eh-text-secondary)]"
                       }`}
                     >
-                      {c.title}
+                      {c.activeInstance && <span className="size-1.5 animate-pulse rounded-full bg-teal-400" />}
+                      {c.isSolved && (
+                        <ShieldCheck
+                          className={`size-3.5 ${c.isGuidedSolve ? "text-amber-300" : "text-emerald-300"}`}
+                        />
+                      )}
+                      <span>{c.title}</span>
                     </button>
                   ))}
                 </div>
@@ -201,5 +234,20 @@ export default function TopicWorkspacePage() {
         </aside>
       </div>
     </div>
+  );
+}
+
+export default function TopicWorkspacePage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="space-y-4">
+          <div className="h-24 animate-pulse rounded-xl bg-[var(--eh-surface-1)]" />
+          <div className="h-96 animate-pulse rounded-xl bg-[var(--eh-surface-1)]" />
+        </div>
+      }
+    >
+      <TopicWorkspaceContent />
+    </Suspense>
   );
 }

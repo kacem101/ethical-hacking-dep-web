@@ -17,6 +17,10 @@ public static class TopicEndpoints
 
         group.MapGet("/topics", async (
             string? pillar,
+            string? q,
+            string? tag,
+            string? tags,
+            string? completion,
             int? limit,
             int? offset,
             HttpContext http,
@@ -37,32 +41,31 @@ public static class TopicEndpoints
                 query = query.Where(t => t.Pillar == parsedPillar);
             }
 
-            var topics = await query
-                .OrderBy(t => t.Order)
+            var topics = await query.OrderBy(t => t.Order).ToListAsync(ct);
+            var filterTags = CatalogQueryHelpers.ParseTagFilters(tag, tags);
+
+            var matchingTopics = topics.Where(t =>
+            {
+                var topicAndChallengeTags = DeserializeList(t.SkillTagsJson)
+                    .Concat(t.Challenges.SelectMany(c => DeserializeList(c.TagsJson)))
+                    .ToList();
+                if (!CatalogQueryHelpers.MatchesAllTags(filterTags, topicAndChallengeTags)) return false;
+
+                return CatalogQueryHelpers.MatchesKeyword(
+                    q,
+                    t.Id,
+                    t.Title,
+                    t.Summary,
+                    string.Join(' ', topicAndChallengeTags),
+                    string.Join(' ', t.Docs.Select(d => d.Title)),
+                    string.Join(' ', t.Challenges.Select(c => c.Title)));
+            }).ToList();
+
+            var dtos = (await CatalogQueryHelpers.BuildTopicDtosAsync(db, matchingTopics, userId, ct))
+                .Where(dto => CatalogQueryHelpers.MatchesTopicCompletionFilter(dto, completion))
                 .Skip(boundedOffset)
                 .Take(boundedLimit)
-                .ToListAsync(ct);
-
-            var completedDocs = userId is null
-                ? []
-                : await db.DocProgress.Where(d => d.UserId == userId.Value).Select(d => d.DocModuleId).ToHashSetAsync(ct);
-            var solvedChals = userId is null
-                ? []
-                : await db.Submissions.Where(s => s.UserId == userId.Value && s.IsCorrect).Select(s => s.ChallengeId).ToHashSetAsync(ct);
-
-            var dtos = topics.Select(t => new TopicSummaryDto(
-                t.Id,
-                t.Title,
-                t.Order,
-                t.Pillar.ToString().ToLowerInvariant(),
-                t.Summary,
-                DeserializeList(t.PrerequisitesJson),
-                DeserializeList(t.SkillTagsJson),
-                t.Docs.Count,
-                t.Docs.Count(d => completedDocs.Contains(d.Id)),
-                t.Challenges.Count,
-                t.Challenges.Count(c => solvedChals.Contains(c.Id))
-            )).ToList();
+                .ToList();
 
             return Results.Ok(dtos);
         });
@@ -83,12 +86,6 @@ public static class TopicEndpoints
             var completedDocs = userId is null
                 ? []
                 : await db.DocProgress.Where(d => d.UserId == userId.Value).Select(d => d.DocModuleId).ToHashSetAsync(ct);
-            var submissions = userId is null
-                ? []
-                : await db.Submissions.Where(s => s.UserId == userId.Value && s.IsCorrect).ToListAsync(ct);
-            var reveals = userId is null
-                ? []
-                : await db.WriteupReveals.Where(w => w.UserId == userId.Value).Select(w => w.ChallengeId).ToHashSetAsync(ct);
 
             var docs = topic.Docs.OrderBy(d => d.Order).Select(d => new DocModuleDto(
                 d.Id,
@@ -102,27 +99,13 @@ public static class TopicEndpoints
                 completedDocs.Contains(d.Id)
             )).ToList();
 
-            var challenges = topic.Challenges.OrderBy(c => c.Points).Select(c =>
-            {
-                var solve = submissions.FirstOrDefault(s => s.ChallengeId == c.Id);
-                return new ChallengeSummaryDto(
-                    c.Id,
-                    c.TopicId,
-                    c.Title,
-                    c.Pillar.ToString().ToLowerInvariant(),
-                    c.Difficulty.ToString().ToLowerInvariant(),
-                    c.Points,
-                    DeserializeList(c.TagsJson),
-                    DeserializeAuthors(c.AuthorsJson),
-                    c.Summary,
-                    c.Driver.ToString().ToLowerInvariant(),
-                    c.Protocol,
-                    c.TtlMinutes,
-                    solve is not null,
-                    solve?.IsGuided ?? false,
-                    reveals.Contains(c.Id)
-                );
-            }).ToList();
+            var titleMap = new Dictionary<string, string>(StringComparer.Ordinal) { [topic.Id] = topic.Title };
+            var challenges = await CatalogQueryHelpers.BuildChallengeDtosAsync(
+                db,
+                topic.Challenges.OrderBy(c => c.Points).ToList(),
+                userId,
+                titleMap,
+                ct);
 
             return Results.Ok(new TopicDetailDto(
                 topic.Id,

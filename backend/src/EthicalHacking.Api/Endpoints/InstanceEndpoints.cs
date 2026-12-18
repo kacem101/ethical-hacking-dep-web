@@ -20,6 +20,53 @@ public static class InstanceEndpoints
     {
         var group = app.MapGroup("/api/v1").WithTags("Instances").RequireAuthorization();
 
+        group.MapGet("/instances", async (
+            bool? includeInactive,
+            HttpContext http,
+            RangeDbContext db,
+            IOptions<RangeOptions> rangeOpts,
+            CancellationToken ct) =>
+        {
+            var userId = http.User.GetUserId();
+            var showAll = includeInactive == true;
+
+            var rows = await (
+                from i in db.LabInstances
+                join c in db.Challenges on i.ChallengeId equals c.Id into cj
+                from c in cj.DefaultIfEmpty()
+                where i.UserId == userId &&
+                      (showAll || i.Status == InstanceStatus.Running || i.Status == InstanceStatus.Starting)
+                orderby i.CreatedAtUtc descending
+                select new
+                {
+                    Instance = i,
+                    ChallengeTitle = c != null ? c.Title : i.ChallengeId,
+                    TopicId = c != null ? c.TopicId : "",
+                    Pillar = c != null ? c.Pillar.ToString().ToLowerInvariant() : "web"
+                })
+                .Take(showAll ? 25 : 20)
+                .ToListAsync(ct);
+
+            var dtos = rows.Select(r => new UserLabInstanceDto(
+                r.Instance.Id,
+                r.Instance.ShortId,
+                r.Instance.ChallengeId,
+                r.ChallengeTitle,
+                r.TopicId,
+                r.Pillar,
+                r.Instance.Driver.ToString().ToLowerInvariant(),
+                r.Instance.Protocol,
+                r.Instance.AccessUrl,
+                r.Instance.HostHeader,
+                r.Instance.Status.ToString().ToLowerInvariant(),
+                r.Instance.ErrorDetail,
+                r.Instance.CreatedAtUtc,
+                r.Instance.ExpiresAtUtc)).ToList();
+
+            var activeCount = dtos.Count(d => d.Status is "running" or "starting");
+            return Results.Ok(new UserInstancesResponse(activeCount, rangeOpts.Value.MaxActiveInstancesPerUser, dtos));
+        });
+
         group.MapPost("/challenges/{challengeId}/instances", async (
             string challengeId,
             HttpContext http,

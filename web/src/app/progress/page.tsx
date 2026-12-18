@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Award, BookOpen, CheckCircle2, Compass } from "lucide-react";
+import Link from "next/link";
+import { Award, BookCheck, Compass, ShieldCheck } from "lucide-react";
 import { apiFetch, UserProgress } from "@/lib/api";
 import { useAuth } from "@/components/AuthProvider";
+import { RunningLabsPanel } from "@/components/RunningLabsPanel";
 
 interface LeaderboardRow {
   rank: number;
@@ -42,7 +44,7 @@ export default function ProgressPage() {
           <button
             type="button"
             onClick={openAuthModal}
-            className="mt-4 min-h-11 rounded-lg bg-[var(--eh-accent)] px-5 text-sm font-semibold text-slate-950"
+            className="mt-4 min-h-11 rounded-lg bg-[var(--eh-cta-bg)] px-5 text-sm font-semibold text-[var(--eh-cta-fg)] hover:bg-[var(--eh-cta-hover)]"
           >
             Sign in
           </button>
@@ -50,35 +52,40 @@ export default function ProgressPage() {
       ) : (
         progress && (
           <>
+            <RunningLabsPanel compactWhenEmpty />
+
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <div className="rounded-xl border border-[var(--eh-border)] bg-[var(--eh-surface-1)] p-5">
                 <div className="flex items-center gap-2 text-xs text-[var(--eh-text-tertiary)]">
-                  <Award className="size-4 text-[var(--eh-accent)]" />
+                  <Award className="size-4 text-violet-300" />
                   <span>Total Score</span>
                 </div>
                 <div className="mt-2 font-mono-data text-2xl font-bold">{progress.totalPoints}</div>
               </div>
-              <div className="rounded-xl border border-[var(--eh-border)] bg-[var(--eh-surface-1)] p-5">
-                <div className="flex items-center gap-2 text-xs text-[var(--eh-text-tertiary)]">
-                  <CheckCircle2 className="size-4 text-[var(--eh-accent)]" />
+              <div className="rounded-xl border border-emerald-500/30 bg-[var(--eh-surface-1)] p-5">
+                <div className="flex items-center gap-2 text-xs text-emerald-300">
+                  <ShieldCheck className="size-4" />
                   <span>Independent / Guided</span>
                 </div>
                 <div className="mt-2 font-mono-data text-2xl font-bold">
-                  {progress.independentSolves} <span className="text-sm text-[var(--eh-text-tertiary)]">/ {progress.guidedSolves}</span>
+                  <span className="text-emerald-300">{progress.independentSolves}</span>{" "}
+                  <span className="text-sm text-[var(--eh-text-muted)]">/</span>{" "}
+                  <span className="text-amber-300">{progress.guidedSolves}</span>
                 </div>
               </div>
-              <div className="rounded-xl border border-[var(--eh-border)] bg-[var(--eh-surface-1)] p-5">
-                <div className="flex items-center gap-2 text-xs text-[var(--eh-text-tertiary)]">
-                  <BookOpen className="size-4 text-[var(--eh-cloud)]" />
-                  <span>Docs Completed</span>
+              <div className="rounded-xl border border-sky-500/30 bg-[var(--eh-surface-1)] p-5">
+                <div className="flex items-center gap-2 text-xs text-sky-300">
+                  <BookCheck className="size-4" />
+                  <span>Modules Completed</span>
                 </div>
-                <div className="mt-2 font-mono-data text-2xl font-bold">
-                  {progress.docsCompleted}/{progress.totalDocs}
+                <div className="mt-2 font-mono-data text-2xl font-bold text-sky-200">
+                  {progress.docsCompleted}
+                  <span className="text-sm font-normal text-[var(--eh-text-tertiary)]">/{progress.totalDocs}</span>
                 </div>
               </div>
-              <div className="rounded-xl border border-[var(--eh-border)] bg-[var(--eh-surface-1)] p-5">
-                <div className="flex items-center gap-2 text-xs text-[var(--eh-text-tertiary)]">
-                  <Compass className="size-4 text-[var(--eh-warning)]" />
+              <div className="rounded-xl border border-amber-500/30 bg-[var(--eh-surface-1)] p-5">
+                <div className="flex items-center gap-2 text-xs text-amber-300">
+                  <Compass className="size-4" />
                   <span>Contributed Labs</span>
                 </div>
                 <div className="mt-2 font-mono-data text-2xl font-bold">{progress.contributedChallenges}</div>
@@ -87,20 +94,30 @@ export default function ProgressPage() {
 
             <div className="grid gap-6 lg:grid-cols-2">
               <section className="space-y-4 rounded-xl border border-[var(--eh-border)] bg-[var(--eh-surface-1)] p-5">
-                <h2 className="text-base font-semibold">Skill Tags Breakdown</h2>
+                <div className="flex items-center justify-between">
+                  <h2 className="text-base font-semibold">Skill Tags Breakdown</h2>
+                  <span className="text-[11px] text-[var(--eh-text-muted)]">Click a tag to filter labs</span>
+                </div>
                 <div className="space-y-3">
                   {progress.tagMastery.map((tag) => (
-                    <div key={tag.tag} className="space-y-1">
+                    <Link
+                      key={tag.tag}
+                      href={`/?tags=${encodeURIComponent(tag.tag)}`}
+                      className="block space-y-1 rounded-md p-1 transition-colors hover:bg-[var(--eh-inset)]"
+                    >
                       <div className="flex items-center justify-between font-mono-data text-xs">
-                        <span className="text-[var(--eh-text-secondary)]">#{tag.tag}</span>
+                        <span className="text-sky-300">#{tag.tag}</span>
                         <span className="text-[var(--eh-text-tertiary)]">
                           {tag.solved}/{tag.total} ({tag.percent}%)
                         </span>
                       </div>
                       <div className="h-2 overflow-hidden rounded-full bg-[var(--eh-inset)]">
-                        <div className="h-full bg-[var(--eh-accent)]" style={{ width: `${tag.percent}%` }} />
+                        <div
+                          className={`h-full ${tag.percent === 100 ? "bg-emerald-400" : "bg-sky-400"}`}
+                          style={{ width: `${tag.percent}%` }}
+                        />
                       </div>
-                    </div>
+                    </Link>
                   ))}
                 </div>
               </section>
@@ -115,11 +132,20 @@ export default function ProgressPage() {
                       <div key={s.challengeId} className="flex items-center justify-between py-2.5 text-xs">
                         <div>
                           <div className="font-medium text-[var(--eh-text-primary)]">{s.title}</div>
-                          <div className="font-mono-data text-[11px] text-[var(--eh-text-tertiary)]">
-                            {s.pillar.toUpperCase()} · {s.isGuided ? "Guided" : "Independent"}
+                          <div className="mt-0.5 flex items-center gap-2 font-mono-data text-[11px]">
+                            <span className="text-[var(--eh-text-tertiary)]">{s.pillar.toUpperCase()}</span>
+                            <span
+                              className={`rounded border px-1.5 py-0.25 text-[10px] ${
+                                s.isGuided
+                                  ? "border-amber-500/35 bg-amber-950/40 text-amber-300"
+                                  : "border-emerald-500/35 bg-emerald-950/45 text-emerald-300"
+                              }`}
+                            >
+                              {s.isGuided ? "Guided" : "Independent"}
+                            </span>
                           </div>
                         </div>
-                        <span className="font-mono-data font-semibold text-[var(--eh-accent)]">
+                        <span className="font-mono-data font-semibold text-emerald-300">
                           +{s.pointsAwarded}
                         </span>
                       </div>

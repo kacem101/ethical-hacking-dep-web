@@ -119,6 +119,7 @@ app.MapGet("/healthz", () => Results.Ok(new { status = "ok", service = "ethical-
 app.MapAuthEndpoints();
 app.MapTopicEndpoints();
 app.MapChallengeEndpoints();
+app.MapSearchEndpoints();
 app.MapWriteupEndpoints();
 app.MapInstanceEndpoints();
 app.MapProgressEndpoints();

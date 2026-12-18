@@ -21,6 +21,12 @@ public static class ChallengeEndpoints
             string? pillar,
             string? topic,
             string? difficulty,
+            string? driver,
+            string? q,
+            string? tag,
+            string? tags,
+            string? status,
+            string? writeup,
             int? limit,
             int? offset,
             HttpContext http,
@@ -38,31 +44,20 @@ public static class ChallengeEndpoints
                 query = query.Where(c => c.TopicId == topic);
             if (!string.IsNullOrWhiteSpace(difficulty) && Enum.TryParse<Difficulty>(difficulty, true, out var d))
                 query = query.Where(c => c.Difficulty == d);
+            if (!string.IsNullOrWhiteSpace(driver) && Enum.TryParse<RuntimeDriverType>(driver, true, out var drv))
+                query = query.Where(c => c.Driver == drv);
 
-            var items = await query.OrderBy(c => c.TopicId).ThenBy(c => c.Points)
-                .Skip(boundedOffset).Take(boundedLimit).ToListAsync(ct);
+            var items = await query.OrderBy(c => c.TopicId).ThenBy(c => c.Points).ToListAsync(ct);
+            var dtos = await CatalogQueryHelpers.BuildChallengeDtosAsync(db, items, userId, null, ct);
 
-            var solves = userId is null ? [] : await db.Submissions.Where(s => s.UserId == userId.Value && s.IsCorrect).ToListAsync(ct);
-            var reveals = userId is null ? [] : await db.WriteupReveals.Where(w => w.UserId == userId.Value).Select(w => w.ChallengeId).ToHashSetAsync(ct);
+            var filterTags = CatalogQueryHelpers.ParseTagFilters(tag, tags);
+            var filtered = dtos
+                .Where(dto => CatalogQueryHelpers.MatchesChallengeFilters(dto, filterTags, q, driver, status, writeup))
+                .Skip(boundedOffset)
+                .Take(boundedLimit)
+                .ToList();
 
-            return Results.Ok(items.Select(c =>
-            {
-                var solve = solves.FirstOrDefault(s => s.ChallengeId == c.Id);
-                return new ChallengeSummaryDto(
-                    c.Id, c.TopicId, c.Title,
-                    c.Pillar.ToString().ToLowerInvariant(),
-                    c.Difficulty.ToString().ToLowerInvariant(),
-                    c.Points,
-                    TopicEndpoints.DeserializeList(c.TagsJson),
-                    TopicEndpoints.DeserializeAuthors(c.AuthorsJson),
-                    c.Summary,
-                    c.Driver.ToString().ToLowerInvariant(),
-                    c.Protocol,
-                    c.TtlMinutes,
-                    solve is not null,
-                    solve?.IsGuided ?? false,
-                    reveals.Contains(c.Id));
-            }));
+            return Results.Ok(filtered);
         });
 
         group.MapGet("/{id}", async (string id, HttpContext http, RangeDbContext db, CancellationToken ct) =>
@@ -76,6 +71,7 @@ public static class ChallengeEndpoints
             var userId = http.User.Identity?.IsAuthenticated == true ? http.User.GetUserId() : (Guid?)null;
             var solve = userId is null ? null : await db.Submissions.FirstOrDefaultAsync(s => s.UserId == userId.Value && s.ChallengeId == c.Id && s.IsCorrect, ct);
             var revealed = userId is not null && await db.WriteupReveals.AnyAsync(w => w.UserId == userId.Value && w.ChallengeId == c.Id, ct);
+            var notesCount = await db.StudyNotes.CountAsync(n => n.ChallengeId == c.Id, ct);
             var unlockedHintIds = userId is null
                 ? []
                 : await db.HintUnlocks.Where(h => h.UserId == userId.Value && h.ChallengeId == c.Id).Select(h => h.HintId).ToHashSetAsync(ct);
@@ -89,11 +85,7 @@ public static class ChallengeEndpoints
                     .FirstOrDefaultAsync(ct);
                 if (active is not null)
                 {
-                    activeDto = new LabInstanceDto(
-                        active.Id, active.ShortId, active.ChallengeId,
-                        active.Driver.ToString().ToLowerInvariant(), active.Protocol,
-                        active.AccessUrl, active.HostHeader, active.Status.ToString().ToLowerInvariant(),
-                        active.ErrorDetail, active.CreatedAtUtc, active.ExpiresAtUtc);
+                    activeDto = InstanceEndpoints.ToDto(active);
                 }
             }
 
@@ -121,7 +113,9 @@ public static class ChallengeEndpoints
                 solve is not null,
                 solve?.IsGuided ?? false,
                 revealed,
-                activeDto));
+                activeDto,
+                CatalogQueryHelpers.HasOfficialWriteup(c.WriteupMarkdown),
+                notesCount));
         });
 
         group.MapPost("/{id}/submit", async (

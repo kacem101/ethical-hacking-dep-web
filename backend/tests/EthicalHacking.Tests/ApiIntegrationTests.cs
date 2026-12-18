@@ -316,4 +316,136 @@ public sealed class ApiIntegrationTests
         Assert.Equal(5, report.ChallengesSynced);
         Assert.True(report.DocsSynced >= 6);
     }
+
+    [Fact]
+    public async Task Search_Filtering_WriteupAvailability_And_UserInstances_Work_EndToEnd()
+    {
+        await using var factory = new RangeTestFactory();
+        await factory.SeedChallengeAsync("lab-jwt", FlagMode.DynamicFile, null);
+        await factory.SeedChallengeAsync("lab-nowu", FlagMode.StaticHash, "EH{static_nowu}");
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<RangeDbContext>();
+            var topic = await db.Topics.FirstAsync(t => t.Id == "01-web-http");
+            topic.SkillTagsJson = """["http","jwt"]""";
+
+            db.DocModules.Add(new DocModule
+            {
+                Id = "01-web-http/01-jwt-guide",
+                TopicId = "01-web-http",
+                Slug = "01-jwt-guide",
+                Title = "JWT Security Guide",
+                Order = 1,
+                ReadTimeMinutes = 6,
+                Difficulty = "medium",
+                MarkdownBody = "# JWT Guide\nVerify header algorithms.",
+                FilePath = "01-jwt-guide.md"
+            });
+
+            var jwtChal = await db.Challenges.FirstAsync(c => c.Id == "lab-jwt");
+            jwtChal.Title = "JWT Header Forgery";
+            jwtChal.TagsJson = """["jwt","bola"]""";
+            jwtChal.Summary = "Exploit weak kid path handling.";
+
+            var nowuChal = await db.Challenges.FirstAsync(c => c.Id == "lab-nowu");
+            nowuChal.Title = "Cloud SSRF Pivot";
+            nowuChal.TagsJson = """["ssrf","cloud"]""";
+            nowuChal.Pillar = Pillar.Cloud;
+            nowuChal.WriteupMarkdown = "# Writeup Unavailable\n\nNo walkthrough was provided.";
+
+            await db.SaveChangesAsync();
+        }
+
+        using var client = factory.CreateClient();
+        var reg1 = await client.PostAsJsonAsync("/api/v1/auth/register", new RegisterRequest("alice", "alice@club.org", "StrongPass123!", null));
+        var auth1 = await reg1.Content.ReadFromJsonAsync<AuthResponse>();
+
+        using var client2 = factory.CreateClient();
+        var reg2 = await client2.PostAsJsonAsync("/api/v1/auth/register", new RegisterRequest("bob", "bob@club.org", "StrongPass123!", null));
+        var auth2 = await reg2.Content.ReadFromJsonAsync<AuthResponse>();
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auth1!.Token);
+        client2.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auth2!.Token);
+
+        // Launch lab-jwt for alice and verify GET /api/v1/instances scopes per user
+        var launchResp = await client.PostAsync("/api/v1/challenges/lab-jwt/instances", null);
+        Assert.Equal(HttpStatusCode.Created, launchResp.StatusCode);
+        var inst = await launchResp.Content.ReadFromJsonAsync<LabInstanceDto>();
+
+        var aliceInstances = await client.GetFromJsonAsync<UserInstancesResponse>("/api/v1/instances");
+        Assert.NotNull(aliceInstances);
+        Assert.Equal(1, aliceInstances!.ActiveCount);
+        Assert.Equal(1, aliceInstances.MaxActiveInstancesPerUser);
+        Assert.Single(aliceInstances.Instances);
+        Assert.Equal("JWT Header Forgery", aliceInstances.Instances[0].ChallengeTitle);
+        Assert.Equal("01-web-http", aliceInstances.Instances[0].TopicId);
+
+        var bobInstances = await client2.GetFromJsonAsync<UserInstancesResponse>("/api/v1/instances");
+        Assert.Equal(0, bobInstances!.ActiveCount);
+        Assert.Empty(bobInstances.Instances);
+
+        // Add study note and test writeup/tag/status filters
+        var noteResp = await client.PostAsJsonAsync("/api/v1/challenges/lab-jwt/notes", new CreateStudyNoteRequest("Tip", "Check kid header."));
+        Assert.Equal(HttpStatusCode.Created, noteResp.StatusCode);
+
+        var runningOnly = await client.GetFromJsonAsync<List<ChallengeSummaryDto>>("/api/v1/challenges?status=running");
+        Assert.Single(runningOnly!);
+        Assert.Equal("lab-jwt", runningOnly![0].Id);
+        Assert.NotNull(runningOnly[0].ActiveInstance);
+        Assert.True(runningOnly[0].HasWriteup);
+        Assert.Equal(1, runningOnly[0].StudyNotesCount);
+
+        var unavailableWu = await client.GetFromJsonAsync<List<ChallengeSummaryDto>>("/api/v1/challenges?writeup=unavailable");
+        Assert.Single(unavailableWu!);
+        Assert.Equal("lab-nowu", unavailableWu![0].Id);
+        Assert.False(unavailableWu[0].HasWriteup);
+
+        var multiTag = await client.GetFromJsonAsync<List<ChallengeSummaryDto>>("/api/v1/challenges?tags=jwt,bola");
+        Assert.Single(multiTag!);
+        Assert.Equal("lab-jwt", multiTag![0].Id);
+
+        // Search across topics, docs, challenges + tag facets
+        var searchResp = await client.GetFromJsonAsync<CatalogSearchResponse>("/api/v1/search?q=JWT&tags=jwt");
+        Assert.NotNull(searchResp);
+        Assert.Single(searchResp!.Topics);
+        Assert.Single(searchResp.Docs);
+        Assert.Single(searchResp.Challenges);
+        Assert.Contains(searchResp.AvailableTags, t => t.Tag == "jwt" && t.ChallengeCount == 1);
+
+        // Complete module, solve lab-nowu independently, solve lab-jwt guided -> differentiate states
+        var docDone = await client.PostAsync("/api/v1/topics/01-web-http/docs/01-jwt-guide/complete", null);
+        Assert.Equal(HttpStatusCode.OK, docDone.StatusCode);
+
+        await client.PostAsJsonAsync("/api/v1/challenges/lab-nowu/submit", new SubmitFlagRequest("EH{static_nowu}"));
+        await client.PostAsync("/api/v1/challenges/lab-jwt/writeup/reveal", null);
+
+        string jwtDynamicFlag;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<RangeDbContext>();
+            jwtDynamicFlag = (await db.LabInstances.FirstAsync(i => i.Id == inst!.Id)).FlagSecretToken!;
+        }
+        await client.PostAsJsonAsync("/api/v1/challenges/lab-jwt/submit", new SubmitFlagRequest(jwtDynamicFlag));
+
+        // Stop running instance -> active instances clears to 0
+        await client.DeleteAsync($"/api/v1/instances/{inst!.Id}");
+        var afterStop = await client.GetFromJsonAsync<UserInstancesResponse>("/api/v1/instances");
+        Assert.Equal(0, afterStop!.ActiveCount);
+
+        var indep = await client.GetFromJsonAsync<List<ChallengeSummaryDto>>("/api/v1/challenges?status=independent");
+        Assert.Single(indep!);
+        Assert.Equal("lab-nowu", indep![0].Id);
+
+        var guided = await client.GetFromJsonAsync<List<ChallengeSummaryDto>>("/api/v1/challenges?status=guided");
+        Assert.Single(guided!);
+        Assert.Equal("lab-jwt", guided![0].Id);
+
+        var topicsFiltered = await client.GetFromJsonAsync<List<TopicSummaryDto>>("/api/v1/topics?completion=completed");
+        Assert.Single(topicsFiltered!);
+        Assert.Equal(1, topicsFiltered![0].DocsCompleted);
+        Assert.Equal(1, topicsFiltered[0].IndependentChallengesSolved);
+        Assert.Equal(1, topicsFiltered[0].GuidedChallengesSolved);
+        Assert.Equal(1, topicsFiltered[0].ChallengesWithWriteupCount);
+    }
 }

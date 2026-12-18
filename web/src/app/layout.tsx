@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
+import { ActiveInstancesProvider } from "@/components/ActiveInstancesProvider";
 import { AuthProvider } from "@/components/AuthProvider";
 import { Navbar } from "@/components/Navbar";
 
@@ -27,12 +28,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" className={`${sans.variable} ${mono.variable} dark`}>
       <body className="min-h-dvh bg-[var(--eh-canvas)] font-sans text-[var(--eh-text-primary)] antialiased">
         <AuthProvider>
-          <div className="flex min-h-dvh flex-col">
-            <Navbar />
-            <main className="mx-auto w-full max-w-[1380px] flex-1 px-4 py-6 sm:px-6 lg:px-8">
-              {children}
-            </main>
-          </div>
+          <ActiveInstancesProvider>
+            <div className="flex min-h-dvh flex-col">
+              <Navbar />
+              <main className="mx-auto w-full max-w-[1380px] flex-1 px-4 py-6 sm:px-6 lg:px-8">
+                {children}
+              </main>
+            </div>
+          </ActiveInstancesProvider>
         </AuthProvider>
       </body>
     </html>

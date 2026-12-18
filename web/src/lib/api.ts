@@ -22,6 +22,10 @@ export interface TopicSummary {
   docsCompleted: number;
   challengesCount: number;
   challengesSolved: number;
+  independentChallengesSolved?: number;
+  guidedChallengesSolved?: number;
+  challengesWithWriteupCount?: number;
+  activeInstancesCount?: number;
 }
 
 export interface DocModule {
@@ -78,6 +82,10 @@ export interface ChallengeSummary {
   isSolved: boolean;
   isGuidedSolve: boolean;
   writeupRevealed: boolean;
+  hasWriteup?: boolean;
+  studyNotesCount?: number;
+  topicTitle?: string;
+  activeInstance?: LabInstance | null;
 }
 
 export interface ChallengeDetail extends ChallengeSummary {
@@ -85,6 +93,56 @@ export interface ChallengeDetail extends ChallengeSummary {
   hints: HintItem[];
   flagMode: string;
   activeInstance?: LabInstance | null;
+}
+
+export interface UserLabInstance {
+  id: string;
+  shortId: string;
+  challengeId: string;
+  challengeTitle: string;
+  topicId: string;
+  pillar: "web" | "cloud" | "net" | string;
+  driver: "docker" | "k3s" | string;
+  protocol: string;
+  accessUrl: string;
+  hostHeader: string;
+  status: string;
+  errorDetail?: string | null;
+  createdAtUtc: string;
+  expiresAtUtc: string;
+}
+
+export interface UserInstancesResponse {
+  activeCount: number;
+  maxActiveInstancesPerUser: number;
+  instances: UserLabInstance[];
+}
+
+export interface TagFacet {
+  tag: string;
+  topicCount: number;
+  challengeCount: number;
+  solvedCount: number;
+}
+
+export interface DocSearchResult {
+  id: string;
+  topicId: string;
+  topicTitle: string;
+  slug: string;
+  title: string;
+  pillar: "web" | "cloud" | "net" | string;
+  readTimeMinutes: number;
+  difficulty: string;
+  completed: boolean;
+}
+
+export interface CatalogSearchResponse {
+  query: string;
+  topics: TopicSummary[];
+  docs: DocSearchResult[];
+  challenges: ChallengeSummary[];
+  availableTags: TagFacet[];
 }
 
 export interface TopicDetail {
