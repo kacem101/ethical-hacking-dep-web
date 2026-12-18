@@ -1,0 +1,31 @@
+id: template-k3s-lab
+topic_id: 00-template-topic
+title: Template K3s Challenge
+pillar: cloud
+difficulty: medium
+points: 200
+tags:
+  - kubernetes
+authors:
+  - name: Ethical Hacking Dept
+summary: Minimal hardened K3s namespace challenge template.
+learning_outcomes:
+  - Understand Kubernetes Pod securityContext and Ingress routing.
+hints:
+  - id: hint-1
+    cost_points: 20
+    text: Check cluster service discovery within the namespace.
+runtime:
+  driver: k3s
+  ttl_minutes: 60
+  entry_service: web
+  entry_port: 8080
+  protocol: http
+  k3s_manifests_dir: k3s
+flag:
+  mode: dynamic_file
+  flag_target_service: web
+  pattern: "EH{...}"
+solution:
+  writeup_path: solution/WRITEUP.md
+  verify_script: solution/verify.py

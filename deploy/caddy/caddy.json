@@ -1,0 +1,41 @@
+{
+  "admin": {
+    "listen": "unix//run/caddy/caddy.sock|0666",
+    "origins": ["localhost", "127.0.0.1", "::1", ""]
+  },
+  "apps": {
+    "http": {
+      "servers": {
+        "labs": {
+          "listen": [":8080"],
+          "automatic_https": {
+            "disable": true
+          },
+          "routes": [
+            {
+              "@id": "eh-healthz",
+              "match": [{ "path": ["/healthz"] }],
+              "handle": [
+                {
+                  "handler": "static_response",
+                  "status_code": 200,
+                  "body": "caddy-labs-ok"
+                }
+              ]
+            },
+            {
+              "@id": "eh-fallback-web",
+              "match": [{ "host": ["localhost", "127.0.0.1", "labs.localhost"] }],
+              "handle": [
+                {
+                  "handler": "reverse_proxy",
+                  "upstreams": [{ "dial": "eh-web:3000" }]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  }
+}

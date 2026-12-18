@@ -1,0 +1,16 @@
+id: 01-web-http-foundations
+title: Web HTTP Foundations & Header Trust
+order: 1
+pillar: web
+summary: Understand HTTP request parsing, reverse-proxy trust boundaries, cookies, CORS, and header spoofing flaws.
+prerequisites: []
+skill_tags:
+  - http-foundations
+  - proxy-headers
+  - cors
+learning_objectives:
+  - Trace how HTTP requests traverse reverse proxies and application backends.
+  - Identify dangerous trust assumptions around X-Forwarded-For and X-Original-URL headers.
+  - Configure strict trusted-proxy allowlists and safe CORS policies.
+maintainers:
+  - Ethical Hacking Dept

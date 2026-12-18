@@ -1,0 +1,12 @@
+id: 00-template-topic
+title: Template Topic Title
+order: 99
+pillar: web
+summary: Short description of the topic and why it matters for Web, Cloud, or Network security.
+prerequisites: []
+skill_tags:
+  - http-foundations
+learning_objectives:
+  - Understand the attack surface and defensive remediation for this topic.
+maintainers:
+  - Ethical Hacking Dept

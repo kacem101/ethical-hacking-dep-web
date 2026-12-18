@@ -1,0 +1,16 @@
+id: 05-net-web-dns-tls-proxies-pivoting
+title: Network Layers of Web Apps (Proxies, DNS & Segmentation)
+order: 5
+pillar: net
+summary: Analyze reverse-proxy path normalization mismatches, internal DNS resolution, TLS termination, and DMZ-to-internal segmentation bypasses.
+prerequisites:
+  - 01-web-http-foundations
+skill_tags:
+  - reverse-proxy
+  - path-normalization
+  - network-segmentation
+learning_objectives:
+  - Exploit parser discrepancies between a DMZ reverse proxy and an upstream internal service.
+  - Design strict internal Docker/VPS segmentation and consistent URL canonicalization.
+maintainers:
+  - Ethical Hacking Dept

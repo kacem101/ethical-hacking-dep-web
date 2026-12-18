@@ -1,0 +1,47 @@
+id: jwt-kid-bola
+topic_id: 02-web-auth-access-control
+title: JWT Kid Confusion & BOLA
+pillar: web
+difficulty: easy
+points: 150
+tags:
+  - jwt
+  - auth
+  - bola
+authors:
+  - name: Ethical Hacking Dept
+summary: Forge an admin JWT by abusing unvalidated kid key loading, then exploit BOLA on user vault records.
+learning_outcomes:
+  - Craft HS256 JWTs signed against a predictable file via kid traversal.
+  - Enforce server-side key allowlists and resource ownership checks.
+hints:
+  - id: hint-1
+    cost_points: 15
+    text: Decode the issued JWT header and notice the 'kid' claim pointing inside /app/keys.
+runtime:
+  driver: docker
+  ttl_minutes: 60
+  entry_service: web
+  entry_port: 8080
+  protocol: http
+  services:
+    - name: web
+      image: eh-chal-jwt-kid-bola:local
+      dev_dockerfile: Dockerfile
+      network_tier: edge
+      read_only_rootfs: true
+      writable_tmpfs:
+        - /tmp
+      user: "1000:1000"
+      resources:
+        cpu: 0.5
+        memory_mb: 128
+        pids_limit: 64
+      healthcheck_path: /health
+flag:
+  mode: dynamic_file
+  flag_target_service: web
+  pattern: "EH{...}"
+solution:
+  writeup_path: solution/WRITEUP.md
+  verify_script: solution/verify.py

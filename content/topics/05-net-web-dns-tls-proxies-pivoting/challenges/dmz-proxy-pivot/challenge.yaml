@@ -1,0 +1,60 @@
+id: dmz-proxy-pivot
+topic_id: 05-net-web-dns-tls-proxies-pivoting
+title: DMZ Proxy Misrouting & Internal Pivot
+pillar: net
+difficulty: medium
+points: 200
+tags:
+  - reverse-proxy
+  - path-normalization
+  - network-segmentation
+authors:
+  - name: Ethical Hacking Dept
+summary: Bypass a DMZ edge proxy ACL via path-parameter normalization discrepancy to reach an isolated internal-net service.
+learning_outcomes:
+  - Identify parser mismatches between proxy ACLs and backend routing.
+  - Isolate internal APIs with service-level authentication alongside network segmentation.
+hints:
+  - id: hint-1
+    cost_points: 20
+    text: Notice how the DMZ proxy checks prefix '/internal' on the raw path while the backend normalizes '..;/' segments.
+runtime:
+  driver: docker
+  ttl_minutes: 60
+  entry_service: proxy
+  entry_port: 8080
+  protocol: http
+  services:
+    - name: internal-api
+      image: eh-chal-dmz-proxy-pivot-internal:local
+      dev_dockerfile: internal/Dockerfile
+      network_tier: internal
+      read_only_rootfs: true
+      writable_tmpfs:
+        - /tmp
+      user: "1000:1000"
+      resources:
+        cpu: 0.25
+        memory_mb: 96
+        pids_limit: 48
+    - name: proxy
+      image: eh-chal-dmz-proxy-pivot-proxy:local
+      dev_dockerfile: proxy/Dockerfile
+      network_tier: both
+      depends_on:
+        - internal-api
+      read_only_rootfs: true
+      writable_tmpfs:
+        - /tmp
+      user: "1000:1000"
+      resources:
+        cpu: 0.5
+        memory_mb: 128
+        pids_limit: 64
+flag:
+  mode: dynamic_file
+  flag_target_service: internal-api
+  pattern: "EH{...}"
+solution:
+  writeup_path: solution/WRITEUP.md
+  verify_script: solution/verify.py

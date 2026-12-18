@@ -1,0 +1,46 @@
+id: header-proxy-bypass
+topic_id: 01-web-http-foundations
+title: Header Forgery & Proxy Bypass
+pillar: web
+difficulty: easy
+points: 100
+tags:
+  - http-foundations
+  - proxy-headers
+authors:
+  - name: Ethical Hacking Dept
+summary: Bypass an admin IP & route ACL caused by naive X-Forwarded-For and X-Original-URL trust.
+learning_outcomes:
+  - Exploit unvalidated proxy metadata headers to reach restricted admin endpoints.
+  - Explain how trusted-proxy configuration prevents IP and path spoofing.
+hints:
+  - id: hint-1
+    cost_points: 10
+    text: Check the HTML source or HTTP response headers for how /admin checks client identity.
+runtime:
+  driver: docker
+  ttl_minutes: 60
+  entry_service: web
+  entry_port: 8080
+  protocol: http
+  services:
+    - name: web
+      image: eh-chal-header-proxy-bypass:local
+      dev_dockerfile: Dockerfile
+      network_tier: edge
+      read_only_rootfs: true
+      writable_tmpfs:
+        - /tmp
+      user: "1000:1000"
+      resources:
+        cpu: 0.5
+        memory_mb: 128
+        pids_limit: 64
+      healthcheck_path: /health
+flag:
+  mode: dynamic_file
+  flag_target_service: web
+  pattern: "EH{...}"
+solution:
+  writeup_path: solution/WRITEUP.md
+  verify_script: solution/verify.py

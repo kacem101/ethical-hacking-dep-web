@@ -1,0 +1,16 @@
+id: 02-web-auth-access-control
+title: Authentication, JWT & Access Control
+order: 2
+pillar: web
+summary: Explore JWT verification flaws, algorithm confusion, and Broken Object Level Authorization (BOLA/IDOR).
+prerequisites:
+  - 01-web-http-foundations
+skill_tags:
+  - jwt
+  - auth
+  - bola
+learning_objectives:
+  - Identify weak JWT signing checks (alg=none, weak HMAC secrets, path traversal in kid).
+  - Detect and remediate Broken Object Level Authorization (IDOR) in APIs.
+maintainers:
+  - Ethical Hacking Dept

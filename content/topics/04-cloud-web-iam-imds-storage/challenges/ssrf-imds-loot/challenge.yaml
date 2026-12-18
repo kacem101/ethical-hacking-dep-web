@@ -1,0 +1,84 @@
+id: ssrf-imds-loot
+topic_id: 04-cloud-web-iam-imds-storage
+title: SSRF to Cloud Bucket Loot
+pillar: cloud
+difficulty: medium
+points: 250
+tags:
+  - ssrf
+  - imds
+  - iam
+  - s3
+authors:
+  - name: Ethical Hacking Dept
+summary: Pivot from a web preview endpoint to http://imds.internal on an internal network, steal the role token, and read the private storage artifact.
+learning_outcomes:
+  - Chain SSRF into internal service discovery without reading container environment variables.
+  - Apply IMDSv2 and IAM least-privilege controls.
+hints:
+  - id: hint-1
+    cost_points: 20
+    text: Try requesting http://imds.internal/latest/meta-data/iam/security-credentials/ via /fetch?url=...
+runtime:
+  driver: docker
+  ttl_minutes: 60
+  entry_service: web
+  entry_port: 8080
+  protocol: http
+  services:
+    - name: imds
+      image: eh-mock-imds:local
+      network_tier: internal
+      network_aliases:
+        - imds.internal
+      read_only_rootfs: true
+      writable_tmpfs:
+        - /tmp
+      user: "1000:1000"
+      resources:
+        cpu: 0.25
+        memory_mb: 96
+        pids_limit: 48
+    - name: storage
+      image: eh-chal-ssrf-imds-loot-storage:local
+      dev_dockerfile: storage/Dockerfile
+      network_tier: internal
+      read_only_rootfs: true
+      writable_tmpfs:
+        - /data
+      user: "1000:1000"
+      resources:
+        cpu: 0.25
+        memory_mb: 128
+        pids_limit: 48
+    - name: web
+      image: eh-chal-ssrf-imds-loot-web:local
+      dev_dockerfile: web/Dockerfile
+      network_tier: both
+      depends_on:
+        - imds
+        - storage
+      read_only_rootfs: true
+      writable_tmpfs:
+        - /tmp
+      user: "1000:1000"
+      resources:
+        cpu: 0.5
+        memory_mb: 128
+        pids_limit: 64
+  init_steps:
+    - name: storage-seed
+      image: eh-chal-ssrf-imds-loot-storage:local
+      network_tier: internal
+      receives_flag: true
+      command:
+        - python3
+        - -c
+        - "import os,time,urllib.request\nf=os.environ['EH_FLAG']\nfor _ in range(15):\n  try:\n    urllib.request.urlopen(urllib.request.Request('http://storage:9000/_seed',data=f.encode(),headers={'X-Seed-Token':'eh-seed-once'}),timeout=3)\n    break\n  except Exception:\n    time.sleep(0.5)"
+flag:
+  mode: datastore_init
+  flag_target_service: storage
+  pattern: "EH{...}"
+solution:
+  writeup_path: solution/WRITEUP.md
+  verify_script: solution/verify.py

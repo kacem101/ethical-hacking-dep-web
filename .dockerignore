@@ -1,0 +1,30 @@
+# Git & editor metadata
+.git/
+.gitignore
+.github/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Secrets & local runtime configs
+.env
+.env.*
+!.env.example
+deploy/k3s/kubeconfig*.yaml
+
+# Build artifacts & dependencies
+**/bin/
+**/obj/
+backend/TestResults/
+web/node_modules/
+web/.next/
+web/out/
+web/.turbo/
+tooling/.venv/
+.venv/
+venv/
+**/__pycache__/
+**/*.py[cod]
+.pytest_cache/
+*.log

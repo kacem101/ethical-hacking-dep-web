@@ -1,0 +1,19 @@
+services:
+  eh-caddy:
+    networks:
+      - k3d-eh-range
+
+  eh-api:
+    environment:
+      K8s__Enabled: "true"
+      K8s__KubeConfigPath: /run/kube/config
+      K8s__Context: k3d-eh-range
+      K8s__IngressUpstream: k3d-eh-range-server-0:80
+    volumes:
+      - ./deploy/k3s/kubeconfig.container.yaml:/run/kube/config:ro
+    networks:
+      - k3d-eh-range
+
+networks:
+  k3d-eh-range:
+    external: true

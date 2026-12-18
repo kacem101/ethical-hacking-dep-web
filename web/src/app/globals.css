@@ -1,0 +1,68 @@
+@import "tailwindcss";
+
+:root {
+  --eh-canvas: #090c10;
+  --eh-surface-1: #0f141b;
+  --eh-surface-2: #161d27;
+  --eh-inset: #06080b;
+  --eh-border: rgba(255, 255, 255, 0.08);
+  --eh-border-strong: rgba(255, 255, 255, 0.16);
+  --eh-text-primary: #f1f5f9;
+  --eh-text-secondary: #cbd5e1;
+  --eh-text-tertiary: #94a3b8;
+  --eh-text-muted: #64748b;
+  --eh-accent: #10b981;
+  --eh-accent-hover: #059669;
+  --eh-warning: #f59e0b;
+  --eh-danger: #ef4444;
+  --eh-cloud: #38bdf8;
+}
+
+* {
+  border-color: var(--eh-border);
+}
+
+html,
+body {
+  background-color: var(--eh-canvas);
+  color: var(--eh-text-primary);
+  -webkit-font-smoothing: antialiased;
+  caret-color: var(--eh-accent);
+}
+
+::selection {
+  background-color: rgba(16, 185, 129, 0.28);
+  color: #f8fafc;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--eh-inset);
+}
+
+::-webkit-scrollbar-thumb {
+  background: #273244;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #38465e;
+}
+
+.font-mono-data {
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

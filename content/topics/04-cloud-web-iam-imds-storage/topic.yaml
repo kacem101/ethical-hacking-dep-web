@@ -1,0 +1,18 @@
+id: 04-cloud-web-iam-imds-storage
+title: Cloud Web Attack Surface (IMDS, IAM & Storage)
+order: 4
+pillar: cloud
+summary: Pivot from web SSRF to internal cloud instance metadata (imds.internal), extract temporary IAM tokens, and loot private object storage.
+prerequisites:
+  - 03-web-injection-ssrf
+skill_tags:
+  - ssrf
+  - imds
+  - iam
+  - s3
+learning_objectives:
+  - Chain web SSRF into internal metadata service discovery (imds.internal).
+  - Exchange temporary IAM role credentials for private object storage access.
+  - Enforce IMDSv2 session headers and least-privilege bucket policies.
+maintainers:
+  - Ethical Hacking Dept

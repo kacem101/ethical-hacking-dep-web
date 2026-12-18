@@ -1,0 +1,136 @@
+services:
+  eh-postgres:
+    image: postgres:17-alpine
+    container_name: eh-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-eh_range}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_local_postgres_password}
+      POSTGRES_DB: ${POSTGRES_DB:-ethical_hacking}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - eh-control
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-eh_range} -d ${POSTGRES_DB:-ethical_hacking}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  eh-docker-proxy:
+    image: tecnativa/docker-socket-proxy:0.3.0
+    container_name: eh-docker-proxy
+    restart: unless-stopped
+    environment:
+      CONTAINERS: 1
+      NETWORKS: 1
+      IMAGES: 1
+      VOLUMES: 1
+      POST: 1
+      INFO: 1
+      PING: 1
+      BUILD: 0
+      EXEC: 0
+      SWARM: 0
+      NODES: 0
+      SYSTEM: 0
+      SECRETS: 0
+      SERVICES: 0
+      TASKS: 0
+      AUTH: 0
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - eh-control
+
+  eh-caddy:
+    image: caddy:2.9-alpine
+    container_name: eh-caddy
+    restart: unless-stopped
+    command: ["sh", "-c", "umask 0000 && exec caddy run --config /etc/caddy/caddy.json"]
+    ports:
+      - "${RANGE_PROXY_PORT:-8080}:8080"
+    volumes:
+      - ./deploy/caddy/caddy.json:/etc/caddy/caddy.json:ro
+      - caddy_sock:/run/caddy
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - eh-control
+      - eh-public
+
+  eh-api:
+    build:
+      context: ./backend
+      dockerfile: src/EthicalHacking.Api/Dockerfile
+    container_name: eh-api
+    restart: unless-stopped
+    depends_on:
+      eh-postgres:
+        condition: service_healthy
+      eh-docker-proxy:
+        condition: service_started
+      eh-caddy:
+        condition: service_started
+    ports:
+      - "5000:5000"
+    environment:
+      ASPNETCORE_URLS: http://+:5000
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
+      Database__ConnectionString: ${DATABASE_CONNECTION_STRING:-Host=eh-postgres;Port=5432;Database=ethical_hacking;Username=eh_range;Password=change_me_local_postgres_password}
+      Range__ExposureMode: ${RANGE_EXPOSURE_MODE:-Localhost}
+      Range__LabDomain: ${RANGE_LAB_DOMAIN:-localhost}
+      Range__ProxyPort: ${RANGE_PROXY_PORT:-8080}
+      Range__AllowLocalBuild: ${RANGE_ALLOW_LOCAL_BUILD:-true}
+      Range__MaxActiveInstancesPerUser: ${RANGE_MAX_ACTIVE_PER_USER:-2}
+      Range__MaxTotalActiveLabs: ${RANGE_MAX_TOTAL_ACTIVE_LABS:-25}
+      Range__LabCidrBase: ${RANGE_LAB_CIDR_BASE:-10.200.0.0/16}
+      Range__DefaultTtlMinutes: ${RANGE_DEFAULT_TTL_MINUTES:-60}
+      Range__FlagHmacSecret: ${FLAG_HMAC_SECRET:-dev_only_replace_with_random_hmac_secret_for_dynamic_flags}
+      Range__ContentRoot: /app/content
+      Jwt__SigningKey: ${JWT_SIGNING_KEY:-dev_only_replace_with_at_least_32_bytes_random_secret_key}
+      Docker__Endpoint: tcp://eh-docker-proxy:2375
+      Docker__CaddyContainerName: eh-caddy
+      Caddy__AdminEndpoint: unix:///run/caddy/caddy.sock
+      K8s__Enabled: ${K8S_ENABLED:-false}
+      K8s__KubeConfigPath: ${K8S_KUBECONFIG_PATH:-/run/kube/config}
+      K8s__Context: ${K8S_CONTEXT:-k3d-eh-range}
+      K8s__IngressUpstream: ${K8S_INGRESS_UPSTREAM:-k3d-eh-range-server-0:80}
+      K8s__BaseManifestsPath: /app/deploy/k3s/base
+    volumes:
+      - ./content:/app/content:ro
+      - ./deploy/k3s/base:/app/deploy/k3s/base:ro
+      - caddy_sock:/run/caddy
+    networks:
+      - eh-control
+      - eh-public
+
+  eh-web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+    container_name: eh-web
+    restart: unless-stopped
+    depends_on:
+      - eh-api
+    ports:
+      - "3000:3000"
+    environment:
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:5000}
+      INTERNAL_API_URL: http://eh-api:5000
+      NEXT_PUBLIC_PROXY_BASE: ${NEXT_PUBLIC_PROXY_BASE:-http://labs.localhost:8080}
+    networks:
+      - eh-public
+
+networks:
+  eh-control:
+    driver: bridge
+    internal: true
+  eh-public:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  caddy_sock:
+  caddy_data:
+  caddy_config:

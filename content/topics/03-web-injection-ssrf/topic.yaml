@@ -1,0 +1,16 @@
+id: 03-web-injection-ssrf
+title: Injection & Server-Side Request Forgery
+order: 3
+pillar: web
+summary: Master SQL injection, template injection, and SSRF primitives that bridge Web vulnerabilities into internal networks.
+prerequisites:
+  - 02-web-auth-access-control
+skill_tags:
+  - sqli
+  - ssti
+  - ssrf
+learning_objectives:
+  - Differentiate parameterized queries from unsafe string interpolation.
+  - Understand how SSRF turns an outward-facing web service into an internal network proxy.
+maintainers:
+  - Ethical Hacking Dept

@@ -1,0 +1,35 @@
+id: k3s-cluster-pivot
+topic_id: 06-k8s-cloud-native-web
+title: K3s Namespace Cluster Pivot
+pillar: cloud
+difficulty: hard
+points: 300
+tags:
+  - kubernetes
+  - k3s
+  - network-policy
+  - ssrf
+authors:
+  - name: Ethical Hacking Dept
+summary: Pivot from a K3s Ingress web pod via ClusterIP DNS discovery to a protected internal-vault pod holding the namespace Secret.
+learning_outcomes:
+  - Understand Kubernetes ClusterIP DNS resolution inside isolated namespaces.
+  - Harden intra-namespace NetworkPolicies and pod SSRF filters.
+hints:
+  - id: hint-1
+    cost_points: 30
+    text: Kubernetes creates ClusterIP DNS records matching the Service name inside the namespace (http://internal-vault:9000/secret).
+runtime:
+  driver: k3s
+  ttl_minutes: 60
+  entry_service: web
+  entry_port: 8080
+  protocol: http
+  k3s_manifests_dir: k3s
+flag:
+  mode: dynamic_file
+  flag_target_service: internal-vault
+  pattern: "EH{...}"
+solution:
+  writeup_path: solution/WRITEUP.md
+  verify_script: solution/verify.py

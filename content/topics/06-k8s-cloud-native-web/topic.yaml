@@ -1,0 +1,17 @@
+id: 06-k8s-cloud-native-web
+title: Kubernetes & K3s Cloud-Native Web Security
+order: 6
+pillar: cloud
+summary: Practice service discovery, Ingress routing, Pod Security Contexts, and NetworkPolicy boundaries inside ephemeral K3s namespaces.
+prerequisites:
+  - 04-cloud-web-iam-imds-storage
+  - 05-net-web-dns-tls-proxies-pivoting
+skill_tags:
+  - kubernetes
+  - k3s
+  - network-policy
+learning_objectives:
+  - Map Kubernetes ClusterIP service DNS discovery inside a multi-pod namespace.
+  - Lock down pod-to-pod lateral movement using Kubernetes NetworkPolicies and least-privilege Secrets.
+maintainers:
+  - Ethical Hacking Dept

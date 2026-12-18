@@ -1,0 +1,44 @@
+id: template-docker-lab
+topic_id: 00-template-topic
+title: Template Docker Challenge
+pillar: web
+difficulty: easy
+points: 100
+tags:
+  - http-foundations
+authors:
+  - name: Ethical Hacking Dept
+summary: Minimal hardened allowlist Docker challenge template.
+learning_outcomes:
+  - Identify and remediate the target web misconfiguration.
+hints:
+  - id: hint-1
+    cost_points: 10
+    text: Inspect HTTP headers and service responses carefully.
+runtime:
+  driver: docker
+  ttl_minutes: 60
+  entry_service: web
+  entry_port: 8080
+  protocol: http
+  services:
+    - name: web
+      image: ghcr.io/ethical-hacking/template-docker-lab:latest
+      dev_dockerfile: Dockerfile
+      network_tier: edge
+      read_only_rootfs: true
+      writable_tmpfs:
+        - /tmp
+      user: "1000:1000"
+      resources:
+        cpu: 0.5
+        memory_mb: 128
+        pids_limit: 64
+      healthcheck_path: /health
+flag:
+  mode: dynamic_file
+  flag_target_service: web
+  pattern: "EH{...}"
+solution:
+  writeup_path: solution/WRITEUP.md
+  verify_script: solution/verify.py
