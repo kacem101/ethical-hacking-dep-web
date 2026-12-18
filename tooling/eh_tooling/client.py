@@ -67,6 +67,10 @@ class RangeApiClient:
             self.token = data["token"]
             return data
 
+    def me(self) -> dict[str, Any]:
+        with httpx.Client(base_url=self.base_url, timeout=self._timeout) as client:
+            return self._handle(client.get("/api/v1/auth/me", headers=self._headers()))
+
     def health_public(self) -> dict[str, Any]:
         with httpx.Client(base_url=self.base_url, timeout=self._timeout) as client:
             return self._handle(client.get("/healthz"))
@@ -84,14 +88,85 @@ class RangeApiClient:
         with httpx.Client(base_url=self.base_url, timeout=self._timeout) as client:
             return self._handle(client.get("/api/v1/topics", params=params, headers=self._headers()))
 
+    def get_topic(self, slug: str) -> dict[str, Any]:
+        with httpx.Client(base_url=self.base_url, timeout=self._timeout) as client:
+            return self._handle(client.get(f"/api/v1/topics/{slug}", headers=self._headers()))
+
     def list_challenges(self, pillar: str | None = None) -> list[dict[str, Any]]:
         params = {"pillar": pillar} if pillar else {}
         with httpx.Client(base_url=self.base_url, timeout=self._timeout) as client:
             return self._handle(client.get("/api/v1/challenges", params=params, headers=self._headers()))
 
-    def get_writeup(self, challenge_id: str) -> dict[str, Any]:
+    def get_challenge(self, challenge_id: str) -> dict[str, Any]:
         with httpx.Client(base_url=self.base_url, timeout=self._timeout) as client:
-            return self._handle(client.get(f"/api/v1/challenges/{challenge_id}/writeup", headers=self._headers()))
+            return self._handle(client.get(f"/api/v1/challenges/{challenge_id}", headers=self._headers()))
+
+    def search_catalog(
+        self,
+        q: str | None = None,
+        pillar: str | None = None,
+        difficulty: str | None = None,
+        driver: str | None = None,
+        tags: list[str] | None = None,
+        status: str | None = None,
+        writeup: str | None = None,
+        completion: str | None = None,
+    ) -> dict[str, Any]:
+        params: dict[str, str] = {}
+        if q and q.strip():
+            params["q"] = q.strip()
+        if pillar and pillar != "all":
+            params["pillar"] = pillar
+        if difficulty and difficulty != "all":
+            params["difficulty"] = difficulty
+        if driver and driver != "all":
+            params["driver"] = driver
+        if tags:
+            params["tags"] = ",".join(tags)
+        if status and status != "all":
+            params["status"] = status
+        if writeup and writeup != "all":
+            params["writeup"] = writeup
+        if completion and completion != "all":
+            params["completion"] = completion
+        with httpx.Client(base_url=self.base_url, timeout=self._timeout) as client:
+            return self._handle(client.get("/api/v1/search", params=params, headers=self._headers()))
+
+    def list_my_instances(self) -> dict[str, Any]:
+        with httpx.Client(base_url=self.base_url, timeout=self._timeout) as client:
+            return self._handle(client.get("/api/v1/instances", headers=self._headers()))
+
+    def get_writeup(self, challenge_id: str, reveal: bool = False) -> dict[str, Any]:
+        params = {"reveal": "true"} if reveal else {}
+        with httpx.Client(base_url=self.base_url, timeout=self._timeout) as client:
+            return self._handle(
+                client.get(f"/api/v1/challenges/{challenge_id}/writeup", params=params, headers=self._headers())
+            )
+
+    def reveal_writeup(self, challenge_id: str) -> dict[str, Any]:
+        with httpx.Client(base_url=self.base_url, timeout=self._timeout) as client:
+            return self._handle(
+                client.post(f"/api/v1/challenges/{challenge_id}/writeup/reveal", headers=self._headers())
+            )
+
+    def submit_flag(self, challenge_id: str, flag: str) -> dict[str, Any]:
+        with httpx.Client(base_url=self.base_url, timeout=self._timeout) as client:
+            return self._handle(
+                client.post(
+                    f"/api/v1/challenges/{challenge_id}/submit",
+                    json={"flag": flag},
+                    headers=self._headers(),
+                )
+            )
+
+    def complete_doc(self, topic_slug: str, doc_slug: str) -> dict[str, Any]:
+        with httpx.Client(base_url=self.base_url, timeout=self._timeout) as client:
+            return self._handle(
+                client.post(
+                    f"/api/v1/topics/{topic_slug}/docs/{doc_slug}/complete",
+                    headers=self._headers(),
+                )
+            )
 
     def launch_instance(self, challenge_id: str) -> dict[str, Any]:
         with httpx.Client(base_url=self.base_url, timeout=60.0) as client:
