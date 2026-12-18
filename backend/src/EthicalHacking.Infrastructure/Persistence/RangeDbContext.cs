@@ -16,6 +16,7 @@ public sealed class RangeDbContext(DbContextOptions<RangeDbContext> options) : D
     public DbSet<WriteupReveal> WriteupReveals => Set<WriteupReveal>();
     public DbSet<DocProgress> DocProgress => Set<DocProgress>();
     public DbSet<HintUnlock> HintUnlocks => Set<HintUnlock>();
+    public DbSet<ChallengeGuideActivation> ChallengeGuideActivations => Set<ChallengeGuideActivation>();
     public DbSet<StudyNote> StudyNotes => Set<StudyNote>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
 
@@ -91,6 +92,12 @@ public sealed class RangeDbContext(DbContextOptions<RangeDbContext> options) : D
         {
             e.HasKey(h => h.Id);
             e.HasIndex(h => new { h.UserId, h.ChallengeId, h.HintId }).IsUnique();
+        });
+
+        modelBuilder.Entity<ChallengeGuideActivation>(e =>
+        {
+            e.HasKey(g => g.Id);
+            e.HasIndex(g => new { g.UserId, g.ChallengeId }).IsUnique();
         });
 
         modelBuilder.Entity<StudyNote>(e =>

@@ -1,0 +1,88 @@
+id: xxe-ssrf-pdf-pipeline
+topic_id: 03-web-injection-ssrf
+title: XML Receipt Importer & Internal Signer Pivot
+pillar: web
+difficulty: hard
+points: 350
+tags:
+  - xxe
+  - ssrf
+  - redirect-bypass
+  - xml
+authors:
+  - name: Ethical Hacking Dept
+summary: Analyze an enterprise XML receipt ingestion portal and webhook tester to uncover an internal document-signing microservice on an isolated subnet.
+learning_outcomes:
+  - Diagnose DTD external entity resolution in XML parsers to inspect local application configuration safely.
+  - Bypass string-based SSRF hostname allowlists/denylists by chaining same-origin HTTP redirects across internal hops.
+hints:
+  - id: hint-1
+    cost_points: 35
+    text: Check whether the XML receipt importer expands DTD entities from /app/config.json and observe how /api/webhooks/ping handles redirects.
+guided_steps:
+  - id: recon-endpoints
+    phase: recon
+    title: Map document upload and webhook endpoints
+    prompt: Inspect client JavaScript on the portal to enumerate both XML ingestion routes and outbound diagnostic helpers before sending custom bodies.
+    search_keywords:
+      - XML External Entity XXE detection DTD entity
+      - lxml resolve_entities local file disclosure
+    checkpoint_question: Which two routes accept structured XML payloads and URL callbacks?
+  - id: hypothesis-xxe-config
+    phase: hypothesis
+    title: Test external entity expansion against app config files
+    prompt: Probe whether DTD ENTITY declarations resolve local JSON files inside /app rather than defaulting to /etc/passwd, revealing sibling internal hosts and headers.
+    search_keywords:
+      - XXE read application config file discovery
+      - Internal microservice authentication header leak
+    checkpoint_question: Which internal service address and header credential appear in the portal's configuration?
+  - id: chain-redirect-ssrf
+    phase: chain
+    title: Bypass naive URL hostname checks via HTTP redirection
+    prompt: Compare how the webhook tester rejects forbidden destination hostnames vs whether it follows 302 redirects issued by endpoints on the portal itself.
+    search_keywords:
+      - SSRF blacklist bypass HTTP 302 redirect
+      - urllib urlopen follow redirect SSRF
+    checkpoint_question: Which route on the portal issues an unrestricted HTTP redirect?
+runtime:
+  driver: docker
+  ttl_minutes: 60
+  entry_service: portal
+  entry_port: 8080
+  protocol: http
+  services:
+    - name: signer
+      image: eh-chal-xxe-ssrf-pdf-pipeline-signer:local
+      dev_dockerfile: signer/Dockerfile
+      network_tier: internal
+      read_only_rootfs: true
+      writable_tmpfs:
+        - /tmp
+      user: "1000:1000"
+      resources:
+        cpu: 0.25
+        memory_mb: 96
+        pids_limit: 48
+      healthcheck_path: /health
+    - name: portal
+      image: eh-chal-xxe-ssrf-pdf-pipeline-portal:local
+      dev_dockerfile: portal/Dockerfile
+      network_tier: both
+      depends_on:
+        - signer
+      read_only_rootfs: true
+      writable_tmpfs:
+        - /tmp
+      user: "1000:1000"
+      resources:
+        cpu: 0.5
+        memory_mb: 160
+        pids_limit: 64
+      healthcheck_path: /health
+flag:
+  mode: dynamic_file
+  flag_target_service: signer
+  pattern: "EH{...}"
+solution:
+  writeup_path: solution/WRITEUP.md
+  verify_script: solution/verify.py

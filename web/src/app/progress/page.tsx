@@ -21,31 +21,35 @@ export default function ProgressPage() {
   const [board, setBoard] = useState<LeaderboardRow[]>([]);
 
   useEffect(() => {
-    apiFetch<LeaderboardRow[]>("/api/v1/progress/leaderboard").then(setBoard).catch(() => {});
+    apiFetch<LeaderboardRow[]>("/api/v1/progress/leaderboard")
+      .then(setBoard)
+      .catch(() => {});
     if (user) {
-      apiFetch<UserProgress>("/api/v1/progress/me").then(setProgress).catch(() => {});
+      apiFetch<UserProgress>("/api/v1/progress/me")
+        .then(setProgress)
+        .catch(() => {});
+    } else {
+      setProgress(null);
     }
   }, [user]);
 
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-balance">Skill Matrix &amp; Improvement</h1>
-        <p className="mt-1 text-sm text-[var(--eh-text-tertiary)] text-pretty">
+        <h1 className="text-2xl font-bold tracking-tight text-balance text-[var(--eh-text-primary)] sm:text-3xl">
+          Skill Matrix &amp; Improvement
+        </h1>
+        <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-[var(--eh-text-tertiary)] text-pretty">
           Tracks Web, Cloud, and Network mastery alongside Independent vs. Guided solves and shared contributions.
         </p>
       </div>
 
       {!user ? (
-        <div className="rounded-xl border border-[var(--eh-border)] bg-[var(--eh-surface-1)] p-8 text-center">
+        <div className="eh-panel p-8 text-center">
           <p className="text-sm text-[var(--eh-text-secondary)]">
             Sign in to view your personal skill matrix and recent lab completions.
           </p>
-          <button
-            type="button"
-            onClick={openAuthModal}
-            className="mt-4 min-h-11 rounded-lg bg-[var(--eh-cta-bg)] px-5 text-sm font-semibold text-[var(--eh-cta-fg)] hover:bg-[var(--eh-cta-hover)]"
-          >
+          <button type="button" onClick={openAuthModal} className="eh-btn eh-btn-primary mt-4 min-h-11">
             Sign in
           </button>
         </div>
@@ -54,66 +58,70 @@ export default function ProgressPage() {
           <>
             <RunningLabsPanel compactWhenEmpty />
 
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="rounded-xl border border-[var(--eh-border)] bg-[var(--eh-surface-1)] p-5">
-                <div className="flex items-center gap-2 text-xs text-[var(--eh-text-tertiary)]">
-                  <Award className="size-4 text-violet-300" />
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="eh-panel eh-edge-violet p-5">
+                <div className="flex items-center gap-2 text-xs eh-text-violet">
+                  <Award className="size-4" aria-hidden="true" />
                   <span>Total Score</span>
                 </div>
-                <div className="mt-2 font-mono-data text-2xl font-bold">{progress.totalPoints}</div>
+                <div className="mt-2 font-mono-data text-2xl font-bold text-[var(--eh-text-primary)]">
+                  {progress.totalPoints}
+                </div>
               </div>
-              <div className="rounded-xl border border-emerald-500/30 bg-[var(--eh-surface-1)] p-5">
-                <div className="flex items-center gap-2 text-xs text-emerald-300">
-                  <ShieldCheck className="size-4" />
+              <div className="eh-panel eh-edge-success p-5">
+                <div className="flex items-center gap-2 text-xs eh-text-success">
+                  <ShieldCheck className="size-4" aria-hidden="true" />
                   <span>Independent / Guided</span>
                 </div>
                 <div className="mt-2 font-mono-data text-2xl font-bold">
-                  <span className="text-emerald-300">{progress.independentSolves}</span>{" "}
+                  <span className="eh-text-success">{progress.independentSolves}</span>{" "}
                   <span className="text-sm text-[var(--eh-text-muted)]">/</span>{" "}
-                  <span className="text-amber-300">{progress.guidedSolves}</span>
+                  <span className="eh-text-warn">{progress.guidedSolves}</span>
                 </div>
               </div>
-              <div className="rounded-xl border border-sky-500/30 bg-[var(--eh-surface-1)] p-5">
-                <div className="flex items-center gap-2 text-xs text-sky-300">
-                  <BookCheck className="size-4" />
+              <div className="eh-panel eh-edge-info p-5">
+                <div className="flex items-center gap-2 text-xs eh-text-info">
+                  <BookCheck className="size-4" aria-hidden="true" />
                   <span>Modules Completed</span>
                 </div>
-                <div className="mt-2 font-mono-data text-2xl font-bold text-sky-200">
+                <div className="mt-2 font-mono-data text-2xl font-bold eh-text-info">
                   {progress.docsCompleted}
                   <span className="text-sm font-normal text-[var(--eh-text-tertiary)]">/{progress.totalDocs}</span>
                 </div>
               </div>
-              <div className="rounded-xl border border-amber-500/30 bg-[var(--eh-surface-1)] p-5">
-                <div className="flex items-center gap-2 text-xs text-amber-300">
-                  <Compass className="size-4" />
+              <div className="eh-panel eh-edge-warn p-5">
+                <div className="flex items-center gap-2 text-xs eh-text-warn">
+                  <Compass className="size-4" aria-hidden="true" />
                   <span>Contributed Labs</span>
                 </div>
-                <div className="mt-2 font-mono-data text-2xl font-bold">{progress.contributedChallenges}</div>
+                <div className="mt-2 font-mono-data text-2xl font-bold text-[var(--eh-text-primary)]">
+                  {progress.contributedChallenges}
+                </div>
               </div>
             </div>
 
             <div className="grid gap-6 lg:grid-cols-2">
-              <section className="space-y-4 rounded-xl border border-[var(--eh-border)] bg-[var(--eh-surface-1)] p-5">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-base font-semibold">Skill Tags Breakdown</h2>
+              <section className="eh-panel space-y-4 p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-base font-semibold text-[var(--eh-text-primary)]">Skill Tags Breakdown</h2>
                   <span className="text-[11px] text-[var(--eh-text-muted)]">Click a tag to filter labs</span>
                 </div>
-                <div className="space-y-3">
+                <div className="space-y-1.5">
                   {progress.tagMastery.map((tag) => (
                     <Link
                       key={tag.tag}
                       href={`/?tags=${encodeURIComponent(tag.tag)}`}
-                      className="block space-y-1 rounded-md p-1 transition-colors hover:bg-[var(--eh-inset)]"
+                      className="block space-y-1 border border-transparent p-1.5 transition-colors hover:border-[var(--eh-border)] hover:bg-[var(--eh-inset)]"
                     >
                       <div className="flex items-center justify-between font-mono-data text-xs">
-                        <span className="text-sky-300">#{tag.tag}</span>
+                        <span className="eh-text-info">#{tag.tag}</span>
                         <span className="text-[var(--eh-text-tertiary)]">
                           {tag.solved}/{tag.total} ({tag.percent}%)
                         </span>
                       </div>
-                      <div className="h-2 overflow-hidden rounded-full bg-[var(--eh-inset)]">
+                      <div className="eh-progress">
                         <div
-                          className={`h-full ${tag.percent === 100 ? "bg-emerald-400" : "bg-sky-400"}`}
+                          className={`eh-progress-bar h-full ${tag.percent === 100 ? "eh-bar-success" : "eh-bar-info"}`}
                           style={{ width: `${tag.percent}%` }}
                         />
                       </div>
@@ -122,30 +130,24 @@ export default function ProgressPage() {
                 </div>
               </section>
 
-              <section className="space-y-4 rounded-xl border border-[var(--eh-border)] bg-[var(--eh-surface-1)] p-5">
-                <h2 className="text-base font-semibold">Recent Completions</h2>
+              <section className="eh-panel space-y-4 p-5">
+                <h2 className="text-base font-semibold text-[var(--eh-text-primary)]">Recent Completions</h2>
                 {progress.recentSolves.length === 0 ? (
                   <p className="text-xs text-[var(--eh-text-tertiary)]">No labs solved yet.</p>
                 ) : (
                   <div className="divide-y divide-[var(--eh-border)]">
                     {progress.recentSolves.map((s) => (
-                      <div key={s.challengeId} className="flex items-center justify-between py-2.5 text-xs">
-                        <div>
+                      <div key={s.challengeId} className="flex items-center justify-between gap-2 py-2.5 text-xs">
+                        <div className="min-w-0">
                           <div className="font-medium text-[var(--eh-text-primary)]">{s.title}</div>
-                          <div className="mt-0.5 flex items-center gap-2 font-mono-data text-[11px]">
+                          <div className="mt-1 flex items-center gap-2 font-mono-data text-[11px]">
                             <span className="text-[var(--eh-text-tertiary)]">{s.pillar.toUpperCase()}</span>
-                            <span
-                              className={`rounded border px-1.5 py-0.25 text-[10px] ${
-                                s.isGuided
-                                  ? "border-amber-500/35 bg-amber-950/40 text-amber-300"
-                                  : "border-emerald-500/35 bg-emerald-950/45 text-emerald-300"
-                              }`}
-                            >
+                            <span className={`eh-badge ${s.isGuided ? "eh-badge-warn" : "eh-badge-success"}`}>
                               {s.isGuided ? "Guided" : "Independent"}
                             </span>
                           </div>
                         </div>
-                        <span className="font-mono-data font-semibold text-emerald-300">
+                        <span className="shrink-0 font-mono-data font-semibold eh-text-success">
                           +{s.pointsAwarded}
                         </span>
                       </div>
@@ -158,32 +160,38 @@ export default function ProgressPage() {
         )
       )}
 
-      <section className="rounded-xl border border-[var(--eh-border)] bg-[var(--eh-surface-1)] p-5">
-        <h2 className="mb-3 text-base font-semibold">Club Study Leaderboard</h2>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-[var(--eh-border)] text-[var(--eh-text-tertiary)]">
-                <th className="py-2 pr-4">Rank</th>
-                <th className="py-2 pr-4">Member</th>
-                <th className="py-2 pr-4">Independent</th>
-                <th className="py-2 pr-4">Guided</th>
-                <th className="py-2 text-right">Points</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--eh-border)] font-mono-data">
-              {board.map((row) => (
-                <tr key={row.username}>
-                  <td className="py-2.5 pr-4 text-[var(--eh-text-tertiary)]">#{row.rank}</td>
-                  <td className="py-2.5 pr-4 font-sans font-medium text-[var(--eh-text-primary)]">{row.username}</td>
-                  <td className="py-2.5 pr-4">{row.independentSolves}</td>
-                  <td className="py-2.5 pr-4 text-[var(--eh-text-tertiary)]">{row.guidedSolves}</td>
-                  <td className="py-2.5 text-right text-[var(--eh-accent)]">{row.totalPoints}</td>
+      <section className="eh-panel p-5">
+        <h2 className="mb-3 text-base font-semibold text-[var(--eh-text-primary)]">Club Study Leaderboard</h2>
+        {board.length === 0 ? (
+          <p className="text-xs text-[var(--eh-text-tertiary)]">No ranked solves yet.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-[var(--eh-border)] text-[var(--eh-text-tertiary)]">
+                  <th className="py-2 pr-4 font-medium">Rank</th>
+                  <th className="py-2 pr-4 font-medium">Member</th>
+                  <th className="py-2 pr-4 font-medium">Independent</th>
+                  <th className="py-2 pr-4 font-medium">Guided</th>
+                  <th className="py-2 text-right font-medium">Points</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y divide-[var(--eh-border)] font-mono-data">
+                {board.map((row) => (
+                  <tr key={row.username}>
+                    <td className="py-2.5 pr-4 text-[var(--eh-text-tertiary)]">#{row.rank}</td>
+                    <td className="py-2.5 pr-4 font-sans font-medium text-[var(--eh-text-primary)]">
+                      {row.username}
+                    </td>
+                    <td className="py-2.5 pr-4">{row.independentSolves}</td>
+                    <td className="py-2.5 pr-4 text-[var(--eh-text-tertiary)]">{row.guidedSolves}</td>
+                    <td className="py-2.5 text-right eh-text-accent">{row.totalPoints}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
     </div>
   );

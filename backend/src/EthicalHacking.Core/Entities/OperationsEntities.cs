@@ -48,6 +48,7 @@ public sealed class Submission
     public required string SubmittedFlagHash { get; set; }
     public bool IsCorrect { get; set; }
     public bool IsGuided { get; set; }
+    public string SolveMode { get; set; } = "independent";
     public int PointsAwarded { get; set; }
     public DateTimeOffset SubmittedAtUtc { get; set; } = DateTimeOffset.UtcNow;
 }
@@ -76,6 +77,16 @@ public sealed class HintUnlock
     public required string HintId { get; set; }
     public int CostPoints { get; set; }
     public DateTimeOffset UnlockedAtUtc { get; set; } = DateTimeOffset.UtcNow;
+}
+
+public sealed class ChallengeGuideActivation
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid UserId { get; set; }
+    public required string ChallengeId { get; set; }
+    public int UnlockedSteps { get; set; } = 1;
+    public DateTimeOffset ActivatedAtUtc { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset UpdatedAtUtc { get; set; } = DateTimeOffset.UtcNow;
 }
 
 public sealed class StudyNote

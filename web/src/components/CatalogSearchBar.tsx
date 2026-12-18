@@ -8,7 +8,7 @@ export interface CatalogFilterState {
   q: string;
   tags: string[];
   pillar: "all" | "web" | "cloud" | "net";
-  difficulty: "all" | "easy" | "medium" | "hard";
+  difficulty: "all" | "easy" | "medium" | "hard" | "insane";
   driver: "all" | "docker" | "k3s";
   status: string;
   writeup: string;
@@ -63,10 +63,10 @@ export function CatalogSearchBar({
   return (
     <section
       aria-label="Search and filter catalog"
-      className="space-y-3 rounded-xl border border-[var(--eh-border)] bg-[var(--eh-surface-1)] p-4"
+      className="eh-panel space-y-3 p-4"
     >
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-        <div className="relative flex-1">
+      <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
+        <div className="relative min-w-0 flex-1">
           <Search
             aria-hidden="true"
             className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--eh-text-muted)]"
@@ -78,7 +78,7 @@ export function CatalogSearchBar({
             onChange={(e) => onChange({ ...filters, q: e.target.value })}
             placeholder="Search by keyword, topic, reading module, author, or #tag..."
             aria-label="Search topics, modules, and challenges"
-            className="h-11 w-full rounded-lg border border-[var(--eh-border-strong)] bg-[var(--eh-inset)] pl-9 pr-9 text-sm text-[var(--eh-text-primary)] placeholder:text-[var(--eh-text-muted)] focus:border-sky-400 focus:outline-none"
+            className="eh-input h-11 pl-9 pr-10"
           />
           {filters.q && (
             <button
@@ -88,24 +88,29 @@ export function CatalogSearchBar({
                 inputRef.current?.focus();
               }}
               aria-label="Clear search query"
-              className="absolute right-2.5 top-1/2 inline-flex size-7 -translate-y-1/2 items-center justify-center rounded text-[var(--eh-text-tertiary)] hover:bg-[var(--eh-surface-2)] hover:text-[var(--eh-text-primary)]"
+              className="absolute right-2 top-1/2 inline-flex size-8 -translate-y-1/2 items-center justify-center text-[var(--eh-text-tertiary)] transition-colors hover:bg-[var(--eh-surface-2)] hover:text-[var(--eh-text-primary)]"
             >
-              <X className="size-3.5" />
+              <X className="size-3.5" aria-hidden="true" />
             </button>
           )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 rounded-lg border border-[var(--eh-border)] bg-[var(--eh-inset)] p-1">
+          <div
+            role="group"
+            aria-label="Filter by pillar"
+            className="flex items-center border border-[var(--eh-border)] bg-[var(--eh-inset)] p-0.5"
+          >
             {(["all", "web", "cloud", "net"] as const).map((p) => (
               <button
                 key={p}
                 type="button"
+                aria-pressed={filters.pillar === p}
                 onClick={() => onChange({ ...filters, pillar: p })}
-                className={`min-h-8 rounded-md px-2.5 text-xs font-medium capitalize transition-colors ${
+                className={`min-h-9 px-2.5 text-xs font-medium capitalize transition-colors ${
                   filters.pillar === p
                     ? "bg-[var(--eh-cta-bg)] text-[var(--eh-cta-fg)]"
-                    : "text-[var(--eh-text-tertiary)] hover:text-[var(--eh-text-secondary)]"
+                    : "text-[var(--eh-text-tertiary)] hover:bg-[var(--eh-surface-2)] hover:text-[var(--eh-text-primary)]"
                 }`}
               >
                 {p}
@@ -121,19 +126,20 @@ export function CatalogSearchBar({
                 onChange={(e) =>
                   onChange({ ...filters, difficulty: e.target.value as CatalogFilterState["difficulty"] })
                 }
-                className="h-10 rounded-lg border border-[var(--eh-border)] bg-[var(--eh-inset)] px-2.5 text-xs text-[var(--eh-text-secondary)] focus:border-sky-400 focus:outline-none"
+                className="eh-select w-auto min-w-[8.5rem] text-xs"
               >
                 <option value="all">Difficulty: All</option>
                 <option value="easy">Easy</option>
                 <option value="medium">Medium</option>
                 <option value="hard">Hard</option>
+                <option value="insane">Insane</option>
               </select>
 
               <select
                 aria-label="Filter by runtime driver"
                 value={filters.driver}
                 onChange={(e) => onChange({ ...filters, driver: e.target.value as CatalogFilterState["driver"] })}
-                className="h-10 rounded-lg border border-[var(--eh-border)] bg-[var(--eh-inset)] px-2.5 text-xs text-[var(--eh-text-secondary)] focus:border-sky-400 focus:outline-none"
+                className="eh-select w-auto min-w-[8.5rem] text-xs"
               >
                 <option value="all">Runtime: All</option>
                 <option value="docker">Docker</option>
@@ -144,7 +150,7 @@ export function CatalogSearchBar({
                 aria-label="Filter by challenge progress status"
                 value={filters.status}
                 onChange={(e) => onChange({ ...filters, status: e.target.value })}
-                className="h-10 rounded-lg border border-[var(--eh-border)] bg-[var(--eh-inset)] px-2.5 text-xs text-[var(--eh-text-secondary)] focus:border-sky-400 focus:outline-none"
+                className="eh-select w-auto min-w-[10rem] text-xs"
               >
                 <option value="all">Progress: All</option>
                 <option value="unsolved">Unsolved / Todo</option>
@@ -158,7 +164,7 @@ export function CatalogSearchBar({
                 aria-label="Filter by writeup availability"
                 value={filters.writeup}
                 onChange={(e) => onChange({ ...filters, writeup: e.target.value })}
-                className="h-10 rounded-lg border border-[var(--eh-border)] bg-[var(--eh-inset)] px-2.5 text-xs text-[var(--eh-text-secondary)] focus:border-sky-400 focus:outline-none"
+                className="eh-select w-auto min-w-[10rem] text-xs"
               >
                 <option value="all">Writeups: All</option>
                 <option value="available">Writeup Available</option>
@@ -172,7 +178,7 @@ export function CatalogSearchBar({
               aria-label="Filter topics by completion status"
               value={filters.status}
               onChange={(e) => onChange({ ...filters, status: e.target.value })}
-              className="h-10 rounded-lg border border-[var(--eh-border)] bg-[var(--eh-inset)] px-2.5 text-xs text-[var(--eh-text-secondary)] focus:border-sky-400 focus:outline-none"
+              className="eh-select w-auto min-w-[12rem] text-xs"
             >
               <option value="all">Completion: All</option>
               <option value="not_started">Not Started</option>
@@ -187,9 +193,9 @@ export function CatalogSearchBar({
       </div>
 
       {availableTags.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-[var(--eh-border)] pt-3">
           <span className="inline-flex items-center gap-1 pr-1 text-[11px] font-medium text-[var(--eh-text-muted)]">
-            <Tag className="size-3" />
+            <Tag className="size-3" aria-hidden="true" />
             <span>Tags:</span>
           </span>
           {availableTags.map((t) => {
@@ -200,10 +206,10 @@ export function CatalogSearchBar({
                 type="button"
                 onClick={() => toggleTag(t.tag)}
                 aria-pressed={selected}
-                className={`inline-flex min-h-7 items-center gap-1 rounded-md border px-2 py-0.5 font-mono-data text-[11px] transition-colors ${
+                className={`eh-badge min-h-7 transition-colors ${
                   selected
-                    ? "border-sky-400/60 bg-sky-950/60 text-sky-200"
-                    : "border-[var(--eh-border)] bg-[var(--eh-inset)] text-[var(--eh-text-tertiary)] hover:border-[var(--eh-border-strong)] hover:text-[var(--eh-text-secondary)]"
+                    ? "eh-badge-info"
+                    : "eh-badge-neutral hover:border-[var(--eh-border-strong)] hover:text-[var(--eh-text-primary)]"
                 }`}
               >
                 <span>#{t.tag}</span>
@@ -219,16 +225,16 @@ export function CatalogSearchBar({
       {(summaryLabel || active) && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--eh-border)] pt-2.5 text-xs">
           <div className="flex items-center gap-1.5 text-[var(--eh-text-tertiary)]">
-            <Filter className="size-3.5" />
+            <Filter className="size-3.5" aria-hidden="true" />
             <span>{summaryLabel}</span>
           </div>
           {active && (
             <button
               type="button"
               onClick={() => onChange(DEFAULT_CATALOG_FILTERS)}
-              className="inline-flex min-h-7 items-center gap-1 rounded-md border border-[var(--eh-border-strong)] bg-[var(--eh-surface-2)] px-2.5 text-[11px] font-medium text-[var(--eh-text-primary)] hover:bg-[#1e2736]"
+              className="eh-btn eh-btn-ghost eh-btn-xs"
             >
-              <X className="size-3" />
+              <X className="size-3" aria-hidden="true" />
               <span>Clear filters</span>
             </button>
           )}

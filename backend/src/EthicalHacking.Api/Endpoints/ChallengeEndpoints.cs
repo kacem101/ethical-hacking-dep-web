@@ -96,6 +96,11 @@ public static class ChallengeEndpoints
                 return new HintDto(h.Id, h.CostPoints, unlocked, unlocked ? h.Text : null);
             }).ToList();
 
+            var guideActivation = userId is null
+                ? null
+                : await db.ChallengeGuideActivations.FirstOrDefaultAsync(g => g.UserId == userId.Value && g.ChallengeId == c.Id, ct);
+            var mindsetGuide = BuildGuideState(c, guideActivation, solve is not null);
+
             return Results.Ok(new ChallengeDetailDto(
                 c.Id, c.TopicId, c.Title,
                 c.Pillar.ToString().ToLowerInvariant(),
@@ -115,7 +120,8 @@ public static class ChallengeEndpoints
                 revealed,
                 activeDto,
                 CatalogQueryHelpers.HasOfficialWriteup(c.WriteupMarkdown),
-                notesCount));
+                notesCount,
+                mindsetGuide));
         });
 
         group.MapPost("/{id}/submit", async (
@@ -137,7 +143,7 @@ public static class ChallengeEndpoints
                 s => s.UserId == userId && s.ChallengeId == id && s.IsCorrect, ct);
             if (existingSolve is not null)
             {
-                return Results.Ok(new SubmitFlagResponse(true, true, existingSolve.IsGuided, 0, "Challenge already solved."));
+                return Results.Ok(new SubmitFlagResponse(true, true, existingSolve.IsGuided, 0, "Challenge already solved.", existingSolve.SolveMode));
             }
 
             var activeInstance = await db.LabInstances
@@ -147,12 +153,15 @@ public static class ChallengeEndpoints
 
             var correct = flagService.VerifyFlag(challenge, activeInstance, req.Flag);
             var revealedBefore = await db.WriteupReveals.AnyAsync(w => w.UserId == userId && w.ChallengeId == id, ct);
+            var guideUsedBefore = await db.ChallengeGuideActivations.AnyAsync(g => g.UserId == userId && g.ChallengeId == id, ct);
 
             var unlockedCost = await db.HintUnlocks
                 .Where(h => h.UserId == userId && h.ChallengeId == id)
                 .SumAsync(h => h.CostPoints, ct);
 
             var awarded = correct ? Math.Max(10, challenge.Points - unlockedCost) : 0;
+            var solveMode = !correct ? "independent" : revealedBefore ? "walkthrough" : guideUsedBefore ? "mindset" : "independent";
+            var isGuided = correct && (revealedBefore || guideUsedBefore);
 
             db.Submissions.Add(new Submission
             {
@@ -160,15 +169,21 @@ public static class ChallengeEndpoints
                 ChallengeId = id,
                 SubmittedFlagHash = flagService.HashFlag(req.Flag),
                 IsCorrect = correct,
-                IsGuided = correct && revealedBefore,
+                IsGuided = isGuided,
+                SolveMode = solveMode,
                 PointsAwarded = awarded
             });
             await db.SaveChangesAsync(ct);
 
-            var msg = correct
-                ? (revealedBefore ? "Correct flag! Logged as a guided solve." : "Correct flag! Independent solve recorded.")
-                : "Incorrect flag. Keep digging or check a hint / Show Writeup.";
-            return Results.Ok(new SubmitFlagResponse(correct, false, correct && revealedBefore, awarded, msg));
+            var msg = !correct
+                ? "Incorrect flag. Keep digging, toggle Guided Mindset Mode, or check a hint."
+                : solveMode switch
+                {
+                    "walkthrough" => "Correct flag! Logged as a guided solve (walkthrough revealed).",
+                    "mindset" => "Correct flag! Logged as a guided solve (mindset coaching).",
+                    _ => "Correct flag! Independent solve recorded."
+                };
+            return Results.Ok(new SubmitFlagResponse(correct, false, isGuided, awarded, msg, solveMode));
         }).RequireAuthorization().RequireRateLimiting("flags");
 
         group.MapPost("/{id}/hints/{hintId}/unlock", async (string id, string hintId, HttpContext http, RangeDbContext db, CancellationToken ct) =>
@@ -202,6 +217,111 @@ public static class ChallengeEndpoints
             return Results.Ok(new HintDto(hint.Id, hint.CostPoints, true, hint.Text));
         }).RequireAuthorization();
 
+        group.MapPost("/{id}/guide/enable", async (string id, HttpContext http, RangeDbContext db, CancellationToken ct) =>
+        {
+            var userId = http.User.GetUserId();
+            var challenge = await db.Challenges.FirstOrDefaultAsync(c => c.Id == id, ct);
+            if (challenge is null)
+            {
+                return Results.Problem(title: "Challenge not found", statusCode: 404);
+            }
+
+            var totalSteps = DeserializeGuidedSteps(challenge.GuidedStepsJson).Count;
+            var activation = await db.ChallengeGuideActivations.FirstOrDefaultAsync(g => g.UserId == userId && g.ChallengeId == id, ct);
+            if (activation is null)
+            {
+                activation = new ChallengeGuideActivation
+                {
+                    UserId = userId,
+                    ChallengeId = id,
+                    UnlockedSteps = totalSteps > 0 ? 1 : 0
+                };
+                db.ChallengeGuideActivations.Add(activation);
+                await db.SaveChangesAsync(ct);
+            }
+
+            var isSolved = await db.Submissions.AnyAsync(s => s.UserId == userId && s.ChallengeId == id && s.IsCorrect, ct);
+            return Results.Ok(BuildGuideState(challenge, activation, isSolved));
+        }).RequireAuthorization();
+
+        group.MapPost("/{id}/guide/next", async (string id, HttpContext http, RangeDbContext db, CancellationToken ct) =>
+        {
+            var userId = http.User.GetUserId();
+            var challenge = await db.Challenges.FirstOrDefaultAsync(c => c.Id == id, ct);
+            if (challenge is null)
+            {
+                return Results.Problem(title: "Challenge not found", statusCode: 404);
+            }
+
+            var totalSteps = DeserializeGuidedSteps(challenge.GuidedStepsJson).Count;
+            var activation = await db.ChallengeGuideActivations.FirstOrDefaultAsync(g => g.UserId == userId && g.ChallengeId == id, ct);
+            if (activation is null)
+            {
+                activation = new ChallengeGuideActivation
+                {
+                    UserId = userId,
+                    ChallengeId = id,
+                    UnlockedSteps = totalSteps > 0 ? 1 : 0
+                };
+                db.ChallengeGuideActivations.Add(activation);
+            }
+            else
+            {
+                activation.UnlockedSteps = Math.Min(totalSteps, Math.Max(1, activation.UnlockedSteps + 1));
+                activation.UpdatedAtUtc = DateTimeOffset.UtcNow;
+            }
+            await db.SaveChangesAsync(ct);
+
+            var isSolved = await db.Submissions.AnyAsync(s => s.UserId == userId && s.ChallengeId == id && s.IsCorrect, ct);
+            return Results.Ok(BuildGuideState(challenge, activation, isSolved));
+        }).RequireAuthorization();
+
         return app;
+    }
+
+    private static List<GuidedStepManifest> DeserializeGuidedSteps(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return [];
+        }
+        try
+        {
+            return JsonSerializer.Deserialize<List<GuidedStepManifest>>(json, JsonOpts) ?? [];
+        }
+        catch
+        {
+            return [];
+        }
+    }
+
+    private static ChallengeGuideStateDto BuildGuideState(
+        Challenge challenge,
+        ChallengeGuideActivation? activation,
+        bool isSolved)
+    {
+        var raw = DeserializeGuidedSteps(challenge.GuidedStepsJson);
+        var unlockedCount = isSolved
+            ? raw.Count
+            : Math.Clamp(activation?.UnlockedSteps ?? 0, 0, raw.Count);
+
+        var stepDtos = raw.Select((step, idx) =>
+        {
+            var unlocked = isSolved || idx < unlockedCount;
+            return new GuidedStepDto(
+                step.Id,
+                step.Phase,
+                step.Title,
+                unlocked,
+                unlocked ? step.Prompt : null,
+                unlocked ? step.SearchKeywords : [],
+                unlocked ? step.CheckpointQuestion : null);
+        }).ToList();
+
+        return new ChallengeGuideStateDto(
+            activation is not null,
+            unlockedCount,
+            raw.Count,
+            stepDtos);
     }
 }

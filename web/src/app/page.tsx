@@ -14,10 +14,12 @@ import {
   FileX2,
   Globe,
   Network,
+  RefreshCw,
   ShieldCheck,
 } from "lucide-react";
 import {
   apiFetch,
+  ApiProblemError,
   CatalogSearchResponse,
   ChallengeSummary,
   DocSearchResult,
@@ -44,9 +46,9 @@ import { RunningLabsPanel } from "@/components/RunningLabsPanel";
 import { WriteupModal } from "@/components/WriteupModal";
 
 function PillarIcon({ pillar }: { pillar: string }) {
-  if (pillar === "cloud") return <Cloud className="size-4 text-sky-400" />;
-  if (pillar === "net") return <Network className="size-4 text-amber-400" />;
-  return <Globe className="size-4 text-emerald-400" />;
+  if (pillar === "cloud") return <Cloud className="size-4 shrink-0 eh-text-cloud" aria-hidden="true" />;
+  if (pillar === "net") return <Network className="size-4 shrink-0 eh-text-net" aria-hidden="true" />;
+  return <Globe className="size-4 shrink-0 eh-text-web" aria-hidden="true" />;
 }
 
 function DashboardContent() {
@@ -80,6 +82,7 @@ function DashboardContent() {
   const totalsFetchedRef = useRef(false);
   const [progress, setProgress] = useState<UserProgress | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     setFilters(initialFilters);
@@ -113,6 +116,7 @@ function DashboardContent() {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
+      setLoadError(null);
       const qs = new URLSearchParams();
       if (filters.q.trim()) qs.set("q", filters.q.trim());
       if (filters.tags.length > 0) qs.set("tags", filters.tags.join(","));
@@ -147,6 +151,12 @@ function DashboardContent() {
       } else {
         setProgress(null);
       }
+    } catch (err) {
+      setLoadError(
+        err instanceof ApiProblemError
+          ? err.detail || err.title
+          : "Unable to load the range catalog. Check that the control plane is reachable and try again."
+      );
     } finally {
       setLoading(false);
     }
@@ -161,6 +171,8 @@ function DashboardContent() {
 
   const filtersActive = hasActiveCatalogFilters(filters);
   const totalSolvedAll = progress ? progress.independentSolves + progress.guidedSolves : 0;
+  const docsProgressPct =
+    progress && progress.totalDocs > 0 ? Math.round((100 * progress.docsCompleted) / progress.totalDocs) : 0;
   const showMatchedDocs = filtersActive || filters.q.trim().length > 0 || filters.tags.length > 0;
 
   return (
@@ -173,31 +185,26 @@ function DashboardContent() {
       <RunningLabsPanel onChanged={loadData} />
 
       {progress && (
-        <section aria-label="Learning progress breakdown" className="grid gap-4 lg:grid-cols-12">
+        <section aria-label="Learning progress breakdown" className="grid gap-3 lg:grid-cols-12">
           <div className="grid gap-3 sm:grid-cols-3 lg:col-span-5">
-            <div className="rounded-xl border border-sky-500/30 bg-[var(--eh-surface-1)] p-4">
-              <div className="flex items-center justify-between text-xs text-sky-300">
+            <div className="eh-panel eh-edge-info p-4">
+              <div className="flex items-center justify-between text-xs eh-text-info">
                 <span className="font-medium">Modules Read</span>
-                <BookCheck className="size-4" />
+                <BookCheck className="size-4" aria-hidden="true" />
               </div>
               <div className="mt-2 font-mono-data text-xl font-bold text-[var(--eh-text-primary)]">
                 {progress.docsCompleted}
                 <span className="text-sm font-normal text-[var(--eh-text-tertiary)]">/{progress.totalDocs}</span>
               </div>
-              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[var(--eh-inset)]">
-                <div
-                  className="h-full rounded-full bg-sky-400"
-                  style={{
-                    width: `${progress.totalDocs === 0 ? 0 : Math.round((100 * progress.docsCompleted) / progress.totalDocs)}%`,
-                  }}
-                />
+              <div className="eh-progress mt-2">
+                <div className="eh-progress-bar eh-bar-info h-full" style={{ width: `${docsProgressPct}%` }} />
               </div>
             </div>
 
-            <div className="rounded-xl border border-emerald-500/30 bg-[var(--eh-surface-1)] p-4">
-              <div className="flex items-center justify-between text-xs text-emerald-300">
+            <div className="eh-panel eh-edge-success p-4">
+              <div className="flex items-center justify-between text-xs eh-text-success">
                 <span className="font-medium">Independent Solves</span>
-                <ShieldCheck className="size-4" />
+                <ShieldCheck className="size-4" aria-hidden="true" />
               </div>
               <div className="mt-2 font-mono-data text-xl font-bold text-[var(--eh-text-primary)]">
                 {progress.independentSolves}
@@ -205,10 +212,10 @@ function DashboardContent() {
               <p className="mt-1 text-[11px] text-[var(--eh-text-muted)]">Solved without revealing writeup</p>
             </div>
 
-            <div className="rounded-xl border border-amber-500/30 bg-[var(--eh-surface-1)] p-4">
-              <div className="flex items-center justify-between text-xs text-amber-300">
+            <div className="eh-panel eh-edge-warn p-4">
+              <div className="flex items-center justify-between text-xs eh-text-warn">
                 <span className="font-medium">Guided Solves</span>
-                <Compass className="size-4" />
+                <Compass className="size-4" aria-hidden="true" />
               </div>
               <div className="mt-2 font-mono-data text-xl font-bold text-[var(--eh-text-primary)]">
                 {progress.guidedSolves}
@@ -222,15 +229,12 @@ function DashboardContent() {
           <div className="grid gap-3 sm:grid-cols-3 lg:col-span-7">
             {progress.pillars.map((p) => {
               const pct = p.totalCount === 0 ? 0 : Math.round((100 * p.solvedCount) / p.totalCount);
-              const barColor =
-                p.pillar === "cloud" ? "bg-sky-400" : p.pillar === "net" ? "bg-amber-400" : "bg-emerald-400";
+              const barClass =
+                p.pillar === "cloud" ? "eh-bar-info" : p.pillar === "net" ? "eh-bar-warn" : "eh-bar-success";
               return (
-                <div
-                  key={p.pillar}
-                  className="rounded-xl border border-[var(--eh-border)] bg-[var(--eh-surface-1)] p-4"
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2 text-sm font-semibold capitalize">
+                <div key={p.pillar} className="eh-panel p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-sm font-semibold capitalize text-[var(--eh-text-primary)]">
                       <PillarIcon pillar={p.pillar} />
                       <span>{p.pillar} Track</span>
                     </div>
@@ -238,8 +242,8 @@ function DashboardContent() {
                       {p.solvedCount}/{p.totalCount}
                     </span>
                   </div>
-                  <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-[var(--eh-inset)]">
-                    <div className={`h-full rounded-full ${barColor}`} style={{ width: `${pct}%` }} />
+                  <div className="eh-progress mt-3">
+                    <div className={`eh-progress-bar h-full ${barClass}`} style={{ width: `${pct}%` }} />
                   </div>
                   <div className="mt-2 flex items-center justify-between font-mono-data text-xs text-[var(--eh-text-tertiary)]">
                     <span>{p.earnedPoints} pts</span>
@@ -262,12 +266,15 @@ function DashboardContent() {
 
       {showMatchedDocs && docs.length > 0 && (
         <section aria-label="Matching reading modules" className="space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="flex items-center gap-2 text-sm font-semibold text-sky-300">
-              <BookOpen className="size-4" />
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-sm font-semibold eh-text-info">
+              <BookOpen className="size-4" aria-hidden="true" />
               <span>Matching Reading Modules ({docs.length})</span>
             </h2>
-            <Link href="/topics" className="text-xs font-medium text-[var(--eh-text-tertiary)] hover:text-sky-300">
+            <Link
+              href="/topics"
+              className="text-xs font-medium text-[var(--eh-text-tertiary)] transition-colors hover:text-[var(--eh-info-fg)]"
+            >
               Open Topic Tracks →
             </Link>
           </div>
@@ -276,23 +283,19 @@ function DashboardContent() {
               <Link
                 key={d.id}
                 href={`/topics/${encodeURIComponent(d.topicId)}?doc=${encodeURIComponent(d.slug)}`}
-                className={`flex flex-col justify-between gap-2 rounded-xl border bg-[var(--eh-surface-1)] p-4 transition-colors hover:bg-[var(--eh-surface-2)] ${
-                  d.completed
-                    ? "border-sky-500/40 border-l-2 border-l-sky-400"
-                    : "border-[var(--eh-border)] hover:border-[var(--eh-border-strong)]"
+                className={`eh-panel flex flex-col justify-between gap-2 p-4 transition-colors hover:bg-[var(--eh-surface-2)] ${
+                  d.completed ? "eh-edge-left-info" : "hover:border-[var(--eh-border-strong)]"
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
-                  <div>
+                  <div className="min-w-0">
                     <div className="text-[11px] font-medium text-[var(--eh-text-muted)]">{d.topicTitle}</div>
-                    <h3 className="mt-0.5 text-sm font-semibold text-[var(--eh-text-primary)]">{d.title}</h3>
+                    <h3 className="mt-0.5 text-sm font-semibold text-balance text-[var(--eh-text-primary)]">
+                      {d.title}
+                    </h3>
                   </div>
                   <span
-                    className={`shrink-0 rounded border px-1.5 py-0.5 font-mono-data text-[10px] ${
-                      d.completed
-                        ? "border-sky-500/40 bg-sky-950/55 text-sky-200"
-                        : "border-[var(--eh-border)] bg-[var(--eh-inset)] text-[var(--eh-text-muted)]"
-                    }`}
+                    className={`eh-badge shrink-0 ${d.completed ? "eh-badge-info" : "eh-badge-neutral"}`}
                   >
                     {d.completed ? "MODULE READ" : "UNREAD"}
                   </span>
@@ -310,34 +313,50 @@ function DashboardContent() {
 
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-xl font-bold tracking-tight text-balance">Hands-on Challenges &amp; Walkthroughs</h2>
-          <div className="flex flex-wrap items-center gap-2 font-mono-data text-[11px]">
-            <span className="inline-flex items-center gap-1 rounded border border-emerald-500/35 bg-emerald-950/45 px-2 py-0.5 text-emerald-300">
-              Independent
-            </span>
-            <span className="inline-flex items-center gap-1 rounded border border-amber-500/35 bg-amber-950/40 px-2 py-0.5 text-amber-300">
-              Guided
-            </span>
-            <span className="inline-flex items-center gap-1 rounded border border-violet-500/35 bg-violet-950/40 px-2 py-0.5 text-violet-300">
-              Writeup Ready
-            </span>
-            <span className="inline-flex items-center gap-1 rounded border border-teal-500/35 bg-teal-950/40 px-2 py-0.5 text-teal-300">
-              Live Instance
-            </span>
+          <h2 className="text-xl font-bold tracking-tight text-balance text-[var(--eh-text-primary)]">
+            Hands-on Challenges &amp; Walkthroughs
+          </h2>
+          <div className="flex flex-wrap items-center gap-1.5 font-mono-data text-[11px]">
+            <span className="eh-badge eh-badge-success">Independent</span>
+            <span className="eh-badge eh-badge-warn">Guided</span>
+            <span className="eh-badge eh-badge-violet">Writeup Ready</span>
+            <span className="eh-badge eh-badge-live">Live Instance</span>
           </div>
         </div>
 
         {loading ? (
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid gap-4 md:grid-cols-2" role="status" aria-label="Loading challenges">
             {[1, 2, 3, 4].map((i) => (
-              <div
-                key={i}
-                className="h-48 animate-pulse rounded-xl border border-[var(--eh-border)] bg-[var(--eh-surface-1)]"
-              />
+              <div key={i} className="eh-panel h-48 animate-pulse" />
             ))}
           </div>
+        ) : loadError ? (
+          <div className="eh-panel p-8 text-center">
+            <p role="alert" className="text-sm text-[var(--eh-text-secondary)]">
+              {loadError}
+            </p>
+            <div className="mt-4 flex flex-wrap justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => void loadData()}
+                className="eh-btn eh-btn-primary"
+              >
+                <RefreshCw className="size-3.5" aria-hidden="true" />
+                <span>Retry</span>
+              </button>
+              {filtersActive && (
+                <button
+                  type="button"
+                  onClick={() => updateFilters(DEFAULT_CATALOG_FILTERS)}
+                  className="eh-btn eh-btn-secondary"
+                >
+                  Reset Search Filters
+                </button>
+              )}
+            </div>
+          </div>
         ) : challenges.length === 0 ? (
-          <div className="rounded-xl border border-[var(--eh-border)] bg-[var(--eh-surface-1)] p-8 text-center">
+          <div className="eh-panel p-8 text-center">
             <p className="text-sm text-[var(--eh-text-secondary)]">
               No challenges match your current keywords or filters.
             </p>
@@ -346,15 +365,12 @@ function DashboardContent() {
                 <button
                   type="button"
                   onClick={() => updateFilters(DEFAULT_CATALOG_FILTERS)}
-                  className="inline-flex min-h-10 items-center rounded-lg bg-[var(--eh-cta-bg)] px-4 text-xs font-semibold text-[var(--eh-cta-fg)]"
+                  className="eh-btn eh-btn-primary"
                 >
                   Reset Search Filters
                 </button>
               )}
-              <Link
-                href="/contribute"
-                className="inline-flex min-h-10 items-center rounded-lg border border-[var(--eh-border-strong)] bg-[var(--eh-surface-2)] px-4 text-xs font-medium text-[var(--eh-text-primary)]"
-              >
+              <Link href="/contribute" className="eh-btn eh-btn-secondary">
                 Add a challenge template
               </Link>
             </div>
@@ -371,11 +387,11 @@ function DashboardContent() {
               return (
                 <article
                   key={c.id}
-                  className={`flex flex-col justify-between rounded-xl border border-[var(--eh-border)] bg-[var(--eh-surface-1)] p-5 ${solve.cardAccentClass}`}
+                  className={`eh-panel flex flex-col justify-between gap-4 p-5 ${solve.cardAccentClass}`}
                 >
                   <div>
                     <div className="flex items-start justify-between gap-3">
-                      <div className="space-y-1">
+                      <div className="min-w-0 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <PillarIcon pillar={c.pillar} />
                           <h3 className="text-base font-semibold text-balance text-[var(--eh-text-primary)]">
@@ -386,7 +402,7 @@ function DashboardContent() {
                           <div className="text-[11px] text-[var(--eh-text-muted)]">{c.topicTitle}</div>
                         )}
                       </div>
-                      <span className="shrink-0 rounded border border-[var(--eh-border)] bg-[var(--eh-surface-2)] px-2 py-0.5 font-mono-data text-xs text-[var(--eh-text-secondary)]">
+                      <span className="eh-badge eh-badge-neutral shrink-0 font-mono-data">
                         {c.points} pts
                       </span>
                     </div>
@@ -395,18 +411,16 @@ function DashboardContent() {
                       {c.summary}
                     </p>
 
-                    <div className="mt-3 flex flex-wrap items-center gap-1.5 font-mono-data text-[11px]">
-                      <span className={`rounded border px-2 py-0.5 uppercase ${driverBadgeClass(c.driver)}`}>
-                        {c.driver}
-                      </span>
-                      <span className={`rounded border px-2 py-0.5 capitalize ${difficultyBadgeClass(c.difficulty)}`}>
-                        {c.difficulty}
-                      </span>
-                      <span className={`rounded border px-2 py-0.5 ${solve.badgeClass}`}>{solve.label}</span>
-                      <span
-                        className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-sans ${wu.badgeClass}`}
-                      >
-                        {wu.available ? <FileCheck2 className="size-3" /> : <FileX2 className="size-3" />}
+                    <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                      <span className={`${driverBadgeClass(c.driver)} uppercase`}>{c.driver}</span>
+                      <span className={`${difficultyBadgeClass(c.difficulty)} capitalize`}>{c.difficulty}</span>
+                      <span className={solve.badgeClass}>{solve.label}</span>
+                      <span className={wu.badgeClass}>
+                        {wu.available ? (
+                          <FileCheck2 className="size-3" aria-hidden="true" />
+                        ) : (
+                          <FileX2 className="size-3" aria-hidden="true" />
+                        )}
                         <span>{wu.label}</span>
                       </span>
                       {c.activeInstance && (
@@ -414,11 +428,11 @@ function DashboardContent() {
                           href={c.activeInstance.accessUrl}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center gap-1 rounded border border-teal-500/45 bg-teal-950/60 px-2 py-0.5 text-teal-200 hover:underline"
+                          className="eh-badge eh-badge-live min-h-7 hover:underline"
                         >
-                          <span className="size-1.5 animate-pulse rounded-full bg-teal-400" />
+                          <span className="eh-live-dot" aria-hidden="true" />
                           <span>LIVE · {c.activeInstance.shortId}</span>
-                          <ExternalLink className="size-2.5" />
+                          <ExternalLink className="size-2.5" aria-hidden="true" />
                         </a>
                       )}
                     </div>
@@ -432,10 +446,11 @@ function DashboardContent() {
                               key={tag}
                               type="button"
                               onClick={() => toggleTag(tag)}
-                              className={`rounded border px-1.5 py-0.5 font-mono-data text-[11px] transition-colors ${
+                              aria-pressed={selected}
+                              className={`eh-badge min-h-7 transition-colors ${
                                 selected
-                                  ? "border-sky-400/60 bg-sky-950/55 text-sky-200"
-                                  : "border-[var(--eh-border)] bg-[var(--eh-inset)] text-[var(--eh-text-muted)] hover:border-sky-500/35 hover:text-sky-300"
+                                  ? "eh-badge-info"
+                                  : "eh-badge-neutral hover:border-[var(--eh-border-strong)] hover:text-[var(--eh-text-primary)]"
                               }`}
                             >
                               #{tag}
@@ -446,7 +461,7 @@ function DashboardContent() {
                     )}
                   </div>
 
-                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--eh-border)] pt-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--eh-border)] pt-3">
                     <WriteupModal
                       challengeId={c.id}
                       challengeTitle={c.title}
@@ -459,10 +474,10 @@ function DashboardContent() {
 
                     <Link
                       href={`/topics/${c.topicId}?challenge=${encodeURIComponent(c.id)}`}
-                      className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-[var(--eh-cta-bg)] px-3.5 text-xs font-semibold text-[var(--eh-cta-fg)] transition-colors hover:bg-[var(--eh-cta-hover)]"
+                      className="eh-btn eh-btn-primary gap-1.5"
                     >
                       <span>{c.activeInstance ? "Manage Live Lab" : "Open Topic & Lab"}</span>
-                      <ArrowUpRight className="size-3.5" />
+                      <ArrowUpRight className="size-3.5" aria-hidden="true" />
                     </Link>
                   </div>
                 </article>
@@ -479,9 +494,9 @@ export default function DashboardPage() {
   return (
     <Suspense
       fallback={
-        <div className="space-y-4">
-          <div className="h-44 animate-pulse rounded-xl bg-[var(--eh-surface-1)]" />
-          <div className="h-32 animate-pulse rounded-xl bg-[var(--eh-surface-1)]" />
+        <div className="space-y-4" role="status" aria-label="Loading dashboard">
+          <div className="eh-panel h-44 animate-pulse" />
+          <div className="eh-panel h-32 animate-pulse" />
         </div>
       }
     >

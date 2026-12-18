@@ -21,6 +21,7 @@ public sealed class StartupReconciliationService(
         var router = scope.ServiceProvider.GetRequiredService<IRouteManager>();
 
         await db.Database.EnsureCreatedAsync(cancellationToken);
+        await EnsureSchemaUpToDateAsync(db, cancellationToken);
 
         var syncReport = await sync.SyncFromDiskAsync(cancellationToken);
         logger.LogInformation(
@@ -92,6 +93,30 @@ public sealed class StartupReconciliationService(
 
         var routes = await db.RouteRecords.Where(r => r.InstanceId == instanceId).ToListAsync(ct);
         db.RouteRecords.RemoveRange(routes);
+    }
+
+    private static async Task EnsureSchemaUpToDateAsync(RangeDbContext db, CancellationToken ct)
+    {
+        if (!db.Database.IsNpgsql())
+        {
+            return;
+        }
+
+        const string ddl = """
+            ALTER TABLE "Challenges" ADD COLUMN IF NOT EXISTS "GuidedStepsJson" text NOT NULL DEFAULT '[]';
+            ALTER TABLE "Submissions" ADD COLUMN IF NOT EXISTS "SolveMode" text NOT NULL DEFAULT 'independent';
+            CREATE TABLE IF NOT EXISTS "ChallengeGuideActivations" (
+                "Id" uuid NOT NULL PRIMARY KEY,
+                "UserId" uuid NOT NULL,
+                "ChallengeId" text NOT NULL,
+                "UnlockedSteps" integer NOT NULL DEFAULT 1,
+                "ActivatedAtUtc" timestamp with time zone NOT NULL,
+                "UpdatedAtUtc" timestamp with time zone NOT NULL
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS "IX_ChallengeGuideActivations_UserId_ChallengeId"
+                ON "ChallengeGuideActivations" ("UserId", "ChallengeId");
+            """;
+        await db.Database.ExecuteSqlRawAsync(ddl, ct);
     }
 }
 

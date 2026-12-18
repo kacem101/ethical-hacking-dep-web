@@ -2,8 +2,8 @@ id: k3s-cluster-pivot
 topic_id: 06-k8s-cloud-native-web
 title: K3s Namespace Cluster Pivot
 pillar: cloud
-difficulty: hard
-points: 300
+difficulty: easy
+points: 150
 tags:
   - kubernetes
   - k3s
@@ -19,6 +19,23 @@ hints:
   - id: hint-1
     cost_points: 30
     text: Kubernetes creates ClusterIP DNS records matching the Service name inside the namespace (http://internal-vault:9000/secret).
+guided_steps:
+  - id: recon-k8s-surface
+    phase: recon
+    title: Map web pod endpoints and error signals
+    prompt: Check what parameters the web ingress exposes and confirm whether outbound DNS lookups resolve names within the pod's namespace.
+    search_keywords:
+      - Kubernetes ClusterIP service DNS discovery
+      - K3s CoreDNS pod resolution
+    checkpoint_question: Why can pods reach sibling services by short hostname without knowing Pod IPs?
+  - id: search-k8s-networking
+    phase: search
+    title: Investigate default intra-namespace traffic rules
+    prompt: Search how Kubernetes NetworkPolicies allow or deny traffic inside the same namespace and enumerate sibling internal service names and common internal ports.
+    search_keywords:
+      - Kubernetes NetworkPolicy intra-namespace isolation
+      - Kubernetes service discovery SSRF
+    checkpoint_question: What missing Kubernetes manifest control would prevent web pods from calling internal services?
 runtime:
   driver: k3s
   ttl_minutes: 60

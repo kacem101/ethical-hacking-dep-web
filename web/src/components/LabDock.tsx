@@ -1,14 +1,28 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
-import { Check, Clock, Copy, ExternalLink, Flag, Lightbulb, Play, Plus, Square } from "lucide-react";
+import {
+  Check,
+  Clock,
+  Compass,
+  Copy,
+  ExternalLink,
+  Flag,
+  Lightbulb,
+  Lock,
+  Play,
+  Plus,
+  Search,
+  Square,
+} from "lucide-react";
 import {
   API_BASE,
   apiFetch,
   ApiProblemError,
   ChallengeDetail,
+  ChallengeGuideState,
   LabInstance,
 } from "@/lib/api";
 import {
@@ -40,10 +54,14 @@ export function LabDock({
   const [flagInput, setFlagInput] = useState("");
   const [flagFeedback, setFlagFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [guideState, setGuideState] = useState<ChallengeGuideState | null>(challenge.mindsetGuide ?? null);
+  const [guideConfirmOpen, setGuideConfirmOpen] = useState(false);
+  const [guideBusy, setGuideBusy] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
     setInstance(challenge.activeInstance ?? null);
+    setGuideState(challenge.mindsetGuide ?? null);
     setFlagFeedback(null);
     setError(null);
   }, [challenge]);
@@ -121,22 +139,24 @@ export function LabDock({
       setInstance(updated);
       await refreshInstances();
     } catch (err) {
-      setError(err instanceof ApiProblemError ? err.detail : "Failed to extend TTL.");
+      setError(err instanceof ApiProblemError ? err.detail || err.title : "Failed to extend TTL.");
     }
   };
 
   const handleStop = async () => {
     if (!instance) return;
+    setError(null);
     setStopping(true);
     try {
       await apiFetch<void>(`/api/v1/instances/${instance.id}`, { method: "DELETE" });
+      setStopDialogOpen(false);
       setInstance(null);
       setEvents([]);
-      setStopDialogOpen(false);
       await refreshInstances();
       await onUpdated();
     } catch (err) {
-      setError(err instanceof ApiProblemError ? err.detail : "Failed to stop lab.");
+      setStopDialogOpen(false);
+      setError(err instanceof ApiProblemError ? err.detail || err.title : "Failed to stop lab.");
     } finally {
       setStopping(false);
     }
@@ -147,15 +167,56 @@ export function LabDock({
       openAuthModal();
       return;
     }
+    setError(null);
     try {
       await apiFetch(`/api/v1/challenges/${challenge.id}/hints/${hintId}/unlock`, { method: "POST" });
       await onUpdated();
     } catch (err) {
-      setError(err instanceof ApiProblemError ? err.detail : "Unable to unlock hint.");
+      setError(err instanceof ApiProblemError ? err.detail || err.title : "Unable to unlock hint.");
     }
   };
 
-  const handleSubmitFlag = async (e: React.FormEvent) => {
+  const handleEnableGuide = async () => {
+    if (!user) {
+      openAuthModal();
+      return;
+    }
+    setGuideBusy(true);
+    setError(null);
+    try {
+      const next = await apiFetch<ChallengeGuideState>(`/api/v1/challenges/${challenge.id}/guide/enable`, {
+        method: "POST",
+      });
+      setGuideState(next);
+      setGuideConfirmOpen(false);
+      await onUpdated();
+    } catch (err) {
+      setError(err instanceof ApiProblemError ? err.detail || err.title : "Unable to enable Guided Mindset Mode.");
+    } finally {
+      setGuideBusy(false);
+    }
+  };
+
+  const handleNextGuideStep = async () => {
+    if (!user) {
+      openAuthModal();
+      return;
+    }
+    setGuideBusy(true);
+    setError(null);
+    try {
+      const next = await apiFetch<ChallengeGuideState>(`/api/v1/challenges/${challenge.id}/guide/next`, {
+        method: "POST",
+      });
+      setGuideState(next);
+    } catch (err) {
+      setError(err instanceof ApiProblemError ? err.detail || err.title : "Unable to unlock next reasoning step.");
+    } finally {
+      setGuideBusy(false);
+    }
+  };
+
+  const handleSubmitFlag = async (e: FormEvent) => {
     e.preventDefault();
     if (!user) {
       openAuthModal();
@@ -188,19 +249,19 @@ export function LabDock({
   const wuState = writeupMeta(challenge);
 
   return (
-    <div className="space-y-4 rounded-xl border border-[var(--eh-border)] bg-[var(--eh-surface-1)] p-5">
+    <div className="eh-panel space-y-4 p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
+        <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-lg font-semibold text-balance text-[var(--eh-text-primary)]">{challenge.title}</h3>
-            <span className={`rounded-md border px-2 py-0.5 font-mono-data text-[11px] font-medium ${solveState.badgeClass}`}>
-              {solveState.label}
-            </span>
-            <span className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${wuState.badgeClass}`}>
-              {wuState.label}
-            </span>
+            <h3 className="text-lg font-semibold text-balance text-[var(--eh-text-primary)]">
+              {challenge.title}
+            </h3>
+            <span className={solveState.badgeClass}>{solveState.label}</span>
+            <span className={wuState.badgeClass}>{wuState.label}</span>
           </div>
-          <p className="mt-1 text-sm text-[var(--eh-text-tertiary)] text-pretty">{challenge.summary}</p>
+          <p className="mt-1.5 text-sm leading-relaxed text-[var(--eh-text-tertiary)] text-pretty">
+            {challenge.summary}
+          </p>
         </div>
 
         <WriteupModal
@@ -215,20 +276,16 @@ export function LabDock({
       </div>
 
       <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--eh-text-tertiary)]">
-        <span className={`rounded border px-2 py-1 font-mono-data uppercase ${driverBadgeClass(challenge.driver)}`}>
-          {challenge.driver}
-        </span>
-        <span className="rounded border border-[var(--eh-border)] bg-[var(--eh-surface-2)] px-2 py-1 font-mono-data text-[var(--eh-text-secondary)]">
-          {challenge.points} pts
-        </span>
-        <span className={`rounded border px-2 py-1 capitalize ${difficultyBadgeClass(challenge.difficulty)}`}>
+        <span className={`${driverBadgeClass(challenge.driver)} uppercase`}>{challenge.driver}</span>
+        <span className="eh-badge eh-badge-neutral">{challenge.points} pts</span>
+        <span className={`${difficultyBadgeClass(challenge.difficulty)} capitalize`}>
           {challenge.difficulty}
         </span>
         {challenge.tags.map((t) => (
           <Link
             key={t}
             href={`/?tags=${encodeURIComponent(t)}`}
-            className="rounded border border-[var(--eh-border)] bg-[var(--eh-inset)] px-2 py-1 font-mono-data text-sky-300/90 transition-colors hover:border-sky-500/40 hover:bg-sky-950/35"
+            className="eh-badge eh-badge-neutral min-h-7 text-[var(--eh-info-fg)] transition-colors hover:border-[var(--eh-info-fg)]"
           >
             #{t}
           </Link>
@@ -236,71 +293,76 @@ export function LabDock({
       </div>
 
       {!instance ? (
-        <div className="rounded-lg border border-[var(--eh-border)] bg-[var(--eh-inset)] p-4">
-          <p className="text-xs text-[var(--eh-text-tertiary)] text-pretty">
-            Launches an isolated {challenge.driver.toUpperCase()} environment ({challenge.ttlMinutes} min TTL) with
-            per-session dynamic flag delivery.
+        <div className="eh-panel-inset eh-edge-accent p-4">
+          <p className="text-xs leading-relaxed text-[var(--eh-text-tertiary)] text-pretty">
+            Launches an isolated {challenge.driver.toUpperCase()} environment ({challenge.ttlMinutes} min TTL)
+            with per-session dynamic flag delivery.
           </p>
           <button
             type="button"
             onClick={() => void handleLaunch()}
             disabled={launching}
-            className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-lg bg-[var(--eh-cta-bg)] px-4 text-sm font-semibold text-[var(--eh-cta-fg)] transition-colors hover:bg-[var(--eh-cta-hover)] disabled:opacity-50 active:scale-[0.98]"
+            className="eh-btn eh-btn-primary mt-3 min-h-11"
           >
-            <Play className="size-4" />
+            <Play className="size-4" aria-hidden="true" />
             <span>{launching ? "Provisioning lab..." : "Launch Lab Instance"}</span>
           </button>
         </div>
       ) : (
-        <div className="space-y-3 rounded-lg border border-teal-500/35 bg-[var(--eh-inset)] p-4">
+        <div className="eh-panel-inset eh-edge-left-live space-y-3 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <span className="relative flex size-2">
-                <span className="absolute inline-flex size-full animate-ping rounded-full bg-teal-400 opacity-75" />
-                <span className="relative inline-flex size-2 rounded-full bg-teal-400" />
-              </span>
-              <span className="font-mono-data text-xs font-semibold text-teal-300">
+              <span className="eh-live-dot text-[var(--eh-live-fg)]" aria-hidden="true" />
+              <span className="font-mono-data text-xs font-semibold uppercase text-[var(--eh-live-fg)]">
                 RUNNING · {instance.shortId}
               </span>
             </div>
-            <div className="flex items-center gap-1.5 font-mono-data text-xs text-amber-300">
-              <Clock className="size-3.5" />
+            <div className="flex items-center gap-1.5 font-mono-data text-xs text-[var(--eh-warning-fg)]">
+              <Clock className="size-3.5" aria-hidden="true" />
               <span>TTL {remainingLabel}</span>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[var(--eh-border)] bg-[var(--eh-surface-1)] px-3 py-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 border border-[var(--eh-border)] bg-[var(--eh-surface-1)] px-3 py-2">
             <a
               href={instance.accessUrl}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1.5 font-mono-data text-xs text-teal-300 hover:underline"
+              className="inline-flex min-w-0 items-center gap-1.5 font-mono-data text-xs text-[var(--eh-live-fg)] hover:underline"
             >
-              <span>{instance.accessUrl}</span>
-              <ExternalLink className="size-3.5" />
+              <span className="truncate">{instance.accessUrl}</span>
+              <ExternalLink className="size-3.5 shrink-0" aria-hidden="true" />
             </a>
             <button
               type="button"
               onClick={() => copyText("url", instance.accessUrl)}
               aria-label="Copy target URL"
-              className="inline-flex min-h-9 items-center gap-1 rounded px-2 text-xs text-[var(--eh-text-tertiary)] hover:text-[var(--eh-text-primary)]"
+              className="eh-btn eh-btn-ghost eh-btn-xs"
             >
-              {copiedKey === "url" ? <Check className="size-3.5 text-[var(--eh-accent)]" /> : <Copy className="size-3.5" />}
+              {copiedKey === "url" ? (
+                <Check className="size-3.5 text-[var(--eh-accent)]" aria-hidden="true" />
+              ) : (
+                <Copy className="size-3.5" aria-hidden="true" />
+              )}
               <span>{copiedKey === "url" ? "Copied" : "Copy"}</span>
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[var(--eh-border)] bg-[var(--eh-surface-1)] px-3 py-2">
-            <code className="truncate font-mono-data text-[11px] text-[var(--eh-text-tertiary)]">
+          <div className="flex flex-wrap items-center justify-between gap-2 border border-[var(--eh-border)] bg-[var(--eh-surface-1)] px-3 py-2">
+            <code className="min-w-0 truncate font-mono-data text-[11px] text-[var(--eh-text-tertiary)]">
               curl -H &quot;Host: {instance.hostHeader}&quot; http://127.0.0.1:8080/
             </code>
             <button
               type="button"
               onClick={() => copyText("curl", `curl -H "Host: ${instance.hostHeader}" http://127.0.0.1:8080/`)}
               aria-label="Copy CLI curl command"
-              className="inline-flex min-h-9 items-center gap-1 rounded px-2 text-xs text-[var(--eh-text-tertiary)] hover:text-[var(--eh-text-primary)]"
+              className="eh-btn eh-btn-ghost eh-btn-xs"
             >
-              {copiedKey === "curl" ? <Check className="size-3.5 text-[var(--eh-accent)]" /> : <Copy className="size-3.5" />}
+              {copiedKey === "curl" ? (
+                <Check className="size-3.5 text-[var(--eh-accent)]" aria-hidden="true" />
+              ) : (
+                <Copy className="size-3.5" aria-hidden="true" />
+              )}
               <span>CLI</span>
             </button>
           </div>
@@ -309,34 +371,44 @@ export function LabDock({
             <button
               type="button"
               onClick={() => void handleExtend()}
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-[var(--eh-border-strong)] bg-[var(--eh-surface-2)] px-3 text-xs font-medium text-[var(--eh-text-primary)] hover:bg-[#1d2635]"
+              className="eh-btn eh-btn-secondary"
             >
-              <Plus className="size-3.5" />
+              <Plus className="size-3.5" aria-hidden="true" />
               <span>Extend +30m</span>
             </button>
 
-            <AlertDialog.Root open={stopDialogOpen} onOpenChange={setStopDialogOpen}>
+            <AlertDialog.Root
+              open={stopDialogOpen}
+              onOpenChange={(nextOpen) => {
+                if (!stopping) setStopDialogOpen(nextOpen);
+              }}
+            >
               <AlertDialog.Trigger asChild>
                 <button
                   type="button"
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-red-500/40 bg-red-950/40 px-3 text-xs font-medium text-red-200 hover:bg-red-900/50"
+                  disabled={stopping}
+                  className="eh-btn eh-btn-danger"
                 >
-                  <Square className="size-3.5" />
-                  <span>Stop Lab</span>
+                  <Square className="size-3.5" aria-hidden="true" />
+                  <span>{stopping ? "Stopping..." : "Stop Lab"}</span>
                 </button>
               </AlertDialog.Trigger>
               <AlertDialog.Portal>
-                <AlertDialog.Overlay className="fixed inset-0 z-40 bg-black/75" />
-                <AlertDialog.Content className="fixed left-1/2 top-1/2 z-50 w-[92vw] max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-xl border border-[var(--eh-border-strong)] bg-[var(--eh-surface-1)] p-5 shadow-xl">
-                  <AlertDialog.Title className="text-base font-semibold">Stop lab instance?</AlertDialog.Title>
-                  <AlertDialog.Description className="mt-1.5 text-xs text-[var(--eh-text-tertiary)] text-pretty">
-                    Tearing down {instance.shortId} destroys container/namespace state and invalidates its dynamic flag.
+                <AlertDialog.Overlay className="eh-overlay" />
+                <AlertDialog.Content className="eh-dialog w-[92vw] max-w-sm p-5">
+                  <AlertDialog.Title className="text-base font-semibold text-[var(--eh-text-primary)]">
+                    Stop lab instance?
+                  </AlertDialog.Title>
+                  <AlertDialog.Description className="mt-2 text-xs leading-relaxed text-[var(--eh-text-tertiary)] text-pretty">
+                    Tearing down {instance.shortId} destroys container/namespace state and invalidates its dynamic
+                    flag.
                   </AlertDialog.Description>
                   <div className="mt-4 flex justify-end gap-2">
                     <AlertDialog.Cancel asChild>
                       <button
                         type="button"
-                        className="min-h-10 rounded-lg border border-[var(--eh-border)] bg-[var(--eh-surface-2)] px-3 text-xs font-medium"
+                        disabled={stopping}
+                        className="eh-btn eh-btn-ghost eh-btn-sm"
                       >
                         Keep running
                       </button>
@@ -345,8 +417,11 @@ export function LabDock({
                       <button
                         type="button"
                         disabled={stopping}
-                        onClick={() => void handleStop()}
-                        className="min-h-10 rounded-lg bg-red-600 px-3 text-xs font-semibold text-white hover:bg-red-500"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          void handleStop();
+                        }}
+                        className="eh-btn eh-btn-danger-solid eh-btn-sm"
                       >
                         {stopping ? "Stopping..." : "Stop & Clean"}
                       </button>
@@ -358,7 +433,7 @@ export function LabDock({
           </div>
 
           {events.length > 0 && (
-            <div className="max-h-28 overflow-y-auto rounded border border-[var(--eh-border)] bg-[var(--eh-canvas)] p-2 font-mono-data text-[11px] text-[var(--eh-text-tertiary)]">
+            <div className="max-h-28 overflow-y-auto border border-[var(--eh-border)] bg-[var(--eh-canvas)] p-2 font-mono-data text-[11px] leading-relaxed text-[var(--eh-text-tertiary)]">
               {events.map((line, idx) => (
                 <div key={idx}>{line}</div>
               ))}
@@ -368,7 +443,7 @@ export function LabDock({
       )}
 
       {error && (
-        <p role="alert" className="rounded-lg border border-red-500/30 bg-red-950/40 px-3 py-2 text-xs text-red-200">
+        <p role="alert" className="eh-alert eh-alert-danger">
           {error}
         </p>
       )}
@@ -379,44 +454,160 @@ export function LabDock({
           value={flagInput}
           onChange={(e) => setFlagInput(e.target.value)}
           placeholder="EH{enter_captured_flag}"
-          className="h-11 flex-1 rounded-lg border border-[var(--eh-border)] bg-[var(--eh-inset)] px-3 font-mono-data text-sm text-[var(--eh-text-primary)] focus:border-[var(--eh-accent)] focus:outline-none"
+          aria-label="Flag value"
+          className="eh-input h-11 flex-1 font-mono-data"
         />
-        <button
-          type="submit"
-          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[var(--eh-border-strong)] bg-[var(--eh-surface-2)] px-4 text-sm font-semibold text-[var(--eh-text-primary)] hover:bg-[#1e2736]"
-        >
-          <Flag className="size-4 text-[var(--eh-accent)]" />
+        <button type="submit" className="eh-btn eh-btn-secondary min-h-11">
+          <Flag className="size-4 text-[var(--eh-accent)]" aria-hidden="true" />
           <span>Submit Flag</span>
         </button>
       </form>
 
       {flagFeedback && (
-        <p
-          role="status"
-          className={`rounded-lg border px-3 py-2 text-xs ${
-            flagFeedback.ok
-              ? "border-emerald-500/40 bg-emerald-950/40 text-emerald-200"
-              : "border-amber-500/40 bg-amber-950/40 text-amber-200"
-          }`}
-        >
+        <p role="status" className={`eh-alert ${flagFeedback.ok ? "eh-alert-success" : "eh-alert-warn"}`}>
           {flagFeedback.msg}
         </p>
       )}
 
+      {guideState && guideState.totalCount > 0 && (
+        <div className="space-y-3 border-t border-[var(--eh-border)] pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-[var(--eh-text-secondary)]">
+              <Compass className="size-3.5 text-[var(--eh-info-fg)]" aria-hidden="true" />
+              <span>Guided Mindset Mode</span>
+              <span className="eh-badge eh-badge-neutral">
+                {guideState.mindsetModeActive || challenge.isSolved
+                  ? `${guideState.unlockedCount}/${guideState.totalCount} steps`
+                  : "Blackbox default"}
+              </span>
+            </div>
+
+            {!guideState.mindsetModeActive && !challenge.isSolved && (
+              <AlertDialog.Root open={guideConfirmOpen} onOpenChange={setGuideConfirmOpen}>
+                <AlertDialog.Trigger asChild>
+                  <button type="button" className="eh-btn eh-btn-secondary eh-btn-sm">
+                    Enable Mindset Coach
+                  </button>
+                </AlertDialog.Trigger>
+                <AlertDialog.Portal>
+                  <AlertDialog.Overlay className="eh-overlay" />
+                  <AlertDialog.Content className="eh-dialog w-[92vw] max-w-md p-5">
+                    <AlertDialog.Title className="text-base font-semibold text-[var(--eh-text-primary)]">
+                      Switch to Guided Mindset Mode?
+                    </AlertDialog.Title>
+                    <AlertDialog.Description className="mt-2 text-xs leading-relaxed text-[var(--eh-text-tertiary)] text-pretty">
+                      Guided Mindset unlocks progressive Recon, Search Keyword, and Hypothesis checkpoints without
+                      spoiling solutions. Completing this lab after activating coaching records a{" "}
+                      <strong className="text-[var(--eh-text-secondary)]">Guided Solve</strong>.
+                    </AlertDialog.Description>
+                    <div className="mt-4 flex justify-end gap-2">
+                      <AlertDialog.Cancel asChild>
+                        <button type="button" className="eh-btn eh-btn-ghost eh-btn-sm">
+                          Stay Blackbox
+                        </button>
+                      </AlertDialog.Cancel>
+                      <AlertDialog.Action asChild>
+                        <button
+                          type="button"
+                          disabled={guideBusy}
+                          onClick={() => void handleEnableGuide()}
+                          className="eh-btn eh-btn-primary eh-btn-sm"
+                        >
+                          {guideBusy ? "Enabling..." : "Unlock Step 1"}
+                        </button>
+                      </AlertDialog.Action>
+                    </div>
+                  </AlertDialog.Content>
+                </AlertDialog.Portal>
+              </AlertDialog.Root>
+            )}
+          </div>
+
+          {!guideState.mindsetModeActive && !challenge.isSolved ? (
+            <p className="text-xs leading-relaxed text-[var(--eh-text-tertiary)] text-pretty">
+              Explore headers, JS bundles, and responses independently first — or activate Guided Mindset Mode
+              for non-spoiler research prompts ({guideState.totalCount} phases).
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {guideState.steps.map((step, idx) => (
+                <div
+                  key={step.id}
+                  className="border border-[var(--eh-border)] bg-[var(--eh-inset)] p-3 text-xs"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="eh-badge eh-badge-info uppercase">
+                        {idx + 1}. {step.phase}
+                      </span>
+                      <span className="font-semibold text-[var(--eh-text-primary)]">{step.title}</span>
+                    </div>
+                    {!step.unlocked && (
+                      <Lock className="size-3.5 text-[var(--eh-text-muted)]" aria-label="Locked" />
+                    )}
+                  </div>
+
+                  {step.unlocked ? (
+                    <div className="mt-2 space-y-2">
+                      <p className="leading-relaxed text-[var(--eh-text-secondary)] text-pretty">{step.prompt}</p>
+                      {step.searchKeywords.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="inline-flex items-center gap-1 font-mono-data text-[10px] text-[var(--eh-text-muted)]">
+                            <Search className="size-3" aria-hidden="true" /> Search:
+                          </span>
+                          {step.searchKeywords.map((kw) => (
+                            <span key={kw} className="eh-badge eh-badge-warn">
+                              {kw}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      {step.checkpointQuestion && (
+                        <p className="border border-[var(--eh-border)] bg-[var(--eh-surface-1)] px-2.5 py-1.5 text-[11px] leading-relaxed text-[var(--eh-text-tertiary)]">
+                          <strong className="text-[var(--eh-text-secondary)]">Check:</strong>{" "}
+                          {step.checkpointQuestion}
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="mt-1.5 text-[11px] text-[var(--eh-text-muted)]">
+                      Locked phase — unlock step by step only when needed.
+                    </p>
+                  )}
+                </div>
+              ))}
+
+              {!challenge.isSolved && guideState.unlockedCount < guideState.totalCount && (
+                <button
+                  type="button"
+                  disabled={guideBusy}
+                  onClick={() => void handleNextGuideStep()}
+                  className="eh-btn eh-btn-secondary eh-btn-sm"
+                >
+                  {guideBusy
+                    ? "Unlocking..."
+                    : `Reveal Next Reasoning Step (${guideState.unlockedCount}/${guideState.totalCount})`}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
       {challenge.hints.length > 0 && (
-        <div className="space-y-2 border-t border-[var(--eh-border)] pt-3">
+        <div className="space-y-2 border-t border-[var(--eh-border)] pt-4">
           <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--eh-text-secondary)]">
-            <Lightbulb className="size-3.5 text-[var(--eh-warning)]" />
+            <Lightbulb className="size-3.5 text-[var(--eh-warning-fg)]" aria-hidden="true" />
             <span>Hints</span>
           </div>
           <div className="space-y-2">
             {challenge.hints.map((h) => (
               <div
                 key={h.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--eh-border)] bg-[var(--eh-inset)] px-3 py-2 text-xs"
+                className="flex flex-wrap items-center justify-between gap-2 border border-[var(--eh-border)] bg-[var(--eh-inset)] px-3 py-2 text-xs"
               >
                 {h.unlocked ? (
-                  <span className="text-[var(--eh-text-secondary)]">{h.text}</span>
+                  <span className="leading-relaxed text-[var(--eh-text-secondary)]">{h.text}</span>
                 ) : (
                   <>
                     <span className="text-[var(--eh-text-tertiary)]">
@@ -425,7 +616,7 @@ export function LabDock({
                     <button
                       type="button"
                       onClick={() => void handleUnlockHint(h.id)}
-                      className="min-h-8 rounded border border-[var(--eh-border-strong)] bg-[var(--eh-surface-2)] px-2.5 text-xs font-medium text-[var(--eh-text-primary)] hover:bg-[#1e2736]"
+                      className="eh-btn eh-btn-secondary eh-btn-xs"
                     >
                       Unlock hint
                     </button>

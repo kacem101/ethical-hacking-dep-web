@@ -22,6 +22,7 @@ public sealed class FakeDockerDriver : IOrchestratorDriver
 {
     public RuntimeDriverType DriverType => RuntimeDriverType.Docker;
     public List<string> StoppedShortIds { get; } = [];
+    public string? StopErrorMessage { get; set; }
 
     public Task<LaunchResult> StartAsync(
         LabInstance instance,
@@ -38,6 +39,10 @@ public sealed class FakeDockerDriver : IOrchestratorDriver
 
     public Task StopAsync(LabInstance instance, CancellationToken ct)
     {
+        if (!string.IsNullOrEmpty(StopErrorMessage))
+        {
+            throw new InvalidOperationException(StopErrorMessage);
+        }
         StoppedShortIds.Add(instance.ShortId);
         return Task.CompletedTask;
     }
@@ -312,8 +317,8 @@ public sealed class ApiIntegrationTests
 
         var report = await sync.SyncFromDiskAsync(CancellationToken.None);
         Assert.Empty(report.Warnings);
-        Assert.Equal(6, report.TopicsSynced);
-        Assert.Equal(5, report.ChallengesSynced);
+        Assert.Equal(7, report.TopicsSynced);
+        Assert.Equal(13, report.ChallengesSynced);
         Assert.True(report.DocsSynced >= 6);
     }
 
@@ -447,5 +452,109 @@ public sealed class ApiIntegrationTests
         Assert.Equal(1, topicsFiltered[0].IndependentChallengesSolved);
         Assert.Equal(1, topicsFiltered[0].GuidedChallengesSolved);
         Assert.Equal(1, topicsFiltered[0].ChallengesWithWriteupCount);
+    }
+
+    [Fact]
+    public async Task MindsetGuide_Workflow_UnlocksStepsProgressively_And_RecordsSolveMode()
+    {
+        await using var factory = new RangeTestFactory();
+        await factory.SeedChallengeAsync("lab-mindset", FlagMode.StaticHash, "EH{mindset_flag_ok}");
+        await factory.SeedChallengeAsync("lab-blind", FlagMode.StaticHash, "EH{blind_flag_ok}");
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<RangeDbContext>();
+            var ch = await db.Challenges.FirstAsync(c => c.Id == "lab-mindset");
+            ch.GuidedStepsJson = """
+                [
+                  {"Id":"s1","Phase":"recon","Title":"Map headers","Prompt":"Inspect headers on /","SearchKeywords":["RFC 9110"],"CheckpointQuestion":"What proxy header exists?"},
+                  {"Id":"s2","Phase":"search","Title":"Check routing docs","Prompt":"Search URL override behavior","SearchKeywords":["X-Original-URL"],"CheckpointQuestion":"How are rewrites handled?"}
+                ]
+                """;
+            await db.SaveChangesAsync();
+        }
+
+        using var guidedClient = factory.CreateClient();
+        var reg1 = await guidedClient.PostAsJsonAsync("/api/v1/auth/register", new RegisterRequest("mentor", "mentor@club.org", "StrongPass123!", null));
+        var auth1 = await reg1.Content.ReadFromJsonAsync<AuthResponse>();
+        guidedClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auth1!.Token);
+
+        // Before enabling, prompts and search keywords must be redacted
+        var detailBefore = await guidedClient.GetFromJsonAsync<ChallengeDetailDto>("/api/v1/challenges/lab-mindset");
+        Assert.NotNull(detailBefore?.MindsetGuide);
+        Assert.False(detailBefore!.MindsetGuide!.MindsetModeActive);
+        Assert.Equal(0, detailBefore.MindsetGuide.UnlockedCount);
+        Assert.Equal(2, detailBefore.MindsetGuide.TotalCount);
+        Assert.Null(detailBefore.MindsetGuide.Steps[0].Prompt);
+        Assert.Empty(detailBefore.MindsetGuide.Steps[0].SearchKeywords);
+
+        // Enabling unlocks step 1 only
+        var enableResp = await guidedClient.PostAsync("/api/v1/challenges/lab-mindset/guide/enable", null);
+        Assert.Equal(HttpStatusCode.OK, enableResp.StatusCode);
+        var enabled = await enableResp.Content.ReadFromJsonAsync<ChallengeGuideStateDto>();
+        Assert.True(enabled!.MindsetModeActive);
+        Assert.Equal(1, enabled.UnlockedCount);
+        Assert.True(enabled.Steps[0].Unlocked);
+        Assert.Equal("Inspect headers on /", enabled.Steps[0].Prompt);
+        Assert.False(enabled.Steps[1].Unlocked);
+        Assert.Null(enabled.Steps[1].Prompt);
+
+        // Next unlocks step 2
+        var nextResp = await guidedClient.PostAsync("/api/v1/challenges/lab-mindset/guide/next", null);
+        Assert.Equal(HttpStatusCode.OK, nextResp.StatusCode);
+        var stepped = await nextResp.Content.ReadFromJsonAsync<ChallengeGuideStateDto>();
+        Assert.Equal(2, stepped!.UnlockedCount);
+        Assert.True(stepped.Steps[1].Unlocked);
+        Assert.Equal("Search URL override behavior", stepped.Steps[1].Prompt);
+
+        // Solving after enabling Mindset Guide records SolveMode="mindset" and IsGuided=true
+        var submitMindset = await guidedClient.PostAsJsonAsync("/api/v1/challenges/lab-mindset/submit", new SubmitFlagRequest("EH{mindset_flag_ok}"));
+        var resMindset = await submitMindset.Content.ReadFromJsonAsync<SubmitFlagResponse>();
+        Assert.True(resMindset!.Correct);
+        Assert.True(resMindset.IsGuided);
+        Assert.Equal("mindset", resMindset.SolveMode);
+
+        // Blind solve without guide or writeup remains SolveMode="independent" and IsGuided=false
+        var submitBlind = await guidedClient.PostAsJsonAsync("/api/v1/challenges/lab-blind/submit", new SubmitFlagRequest("EH{blind_flag_ok}"));
+        var resBlind = await submitBlind.Content.ReadFromJsonAsync<SubmitFlagResponse>();
+        Assert.True(resBlind!.Correct);
+        Assert.False(resBlind.IsGuided);
+        Assert.Equal("independent", resBlind.SolveMode);
+    }
+
+    [Fact]
+    public async Task StopInstance_Is_Idempotent_And_Surfaces_Runtime_Errors_As_502()
+    {
+        await using var factory = new RangeTestFactory();
+        await factory.SeedChallengeAsync("header-proxy-bypass", FlagMode.DynamicFile, null);
+        using var client = factory.CreateClient();
+
+        var reg = await client.PostAsJsonAsync("/api/v1/auth/register", new RegisterRequest("stopper", "stop@club.org", "StrongPass123!", null));
+        var auth = await reg.Content.ReadFromJsonAsync<AuthResponse>();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auth!.Token);
+
+        var launch = await client.PostAsync("/api/v1/challenges/header-proxy-bypass/instances", null);
+        Assert.Equal(HttpStatusCode.Created, launch.StatusCode);
+        var inst = await launch.Content.ReadFromJsonAsync<LabInstanceDto>();
+        Assert.NotNull(inst);
+
+        // Runtime failure returns 502 ProblemDetails with actionable detail instead of silent 500
+        factory.FakeDocker.StopErrorMessage = "Simulated docker proxy 403";
+        var failedStop = await client.DeleteAsync($"/api/v1/instances/{inst!.Id}");
+        Assert.Equal(HttpStatusCode.BadGateway, failedStop.StatusCode);
+        var problemBody = await failedStop.Content.ReadAsStringAsync();
+        Assert.Contains("Simulated docker proxy 403", problemBody);
+
+        // Clearing runtime failure allows stopping cleanly + second DELETE remains idempotent
+        factory.FakeDocker.StopErrorMessage = null;
+        var firstStop = await client.DeleteAsync($"/api/v1/instances/{inst.Id}");
+        Assert.Equal(HttpStatusCode.NoContent, firstStop.StatusCode);
+
+        var secondStop = await client.DeleteAsync($"/api/v1/instances/{inst.Id}");
+        Assert.Equal(HttpStatusCode.NoContent, secondStop.StatusCode);
+
+        var afterStop = await client.GetFromJsonAsync<UserInstancesResponse>("/api/v1/instances");
+        Assert.Equal(0, afterStop!.ActiveCount);
+        Assert.Empty(afterStop.Instances);
     }
 }

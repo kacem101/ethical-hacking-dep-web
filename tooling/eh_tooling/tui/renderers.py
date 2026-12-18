@@ -180,7 +180,7 @@ def render_challenge_inspector(
         [
             "",
             paint("Actions", palette.text_muted, bold=True),
-            paint("  [l] Launch   [f] Submit Flag   [o] Writeup", palette.text_secondary),
+            paint("  [l] Launch   [f] Submit Flag   [o] Writeup   [G] Guide", palette.text_secondary),
             paint("  [m] Mark Next Doc Read   [e/+30m] [x/Stop]", palette.text_muted),
         ]
     )
@@ -254,7 +254,7 @@ def render_activity_line(state: TuiState, palette: ThemePalette) -> str:
 def render_footer_shortcuts(view: ViewId, is_narrow: bool, palette: ThemePalette) -> str:
     if is_narrow:
         narrow_map = {
-            "catalog": "Enter Inspect  / Search  l Launch  f Flag  o WU  ? Help  q Quit",
+            "catalog": "Enter Inspect  / Search  l Launch  f Flag  G Guide  ? Help  q Quit",
             "labs": "Enter Inspect  e +30m  x Stop  g Logs  f Flag  ? Help  q Quit",
             "admin": "Enter Inspect  s Sync  R Reap  e +30m  x Stop  ? Help  q Quit",
             "cluster": "Enter Inspect  T Tunnel  r Refresh  1-5 View  ? Help  q Quit",
@@ -263,7 +263,7 @@ def render_footer_shortcuts(view: ViewId, is_narrow: bool, palette: ThemePalette
         return paint(keys, palette.text_muted)
 
     if view == "catalog":
-        keys = "↑↓/jk Select  Tab Pane  / Search  p/v/w/t Filters  l Launch  f Flag  o Writeup  ? Help  q Quit"
+        keys = "↑↓/jk Select  Tab Pane  / Search  p/v/w/t Filters  l Launch  f Flag  o WU  G Guide  ? Help  q Quit"
     elif view == "labs":
         keys = "↑↓/jk Select  Tab Pane  e +30m  x Stop  g Tail Logs  f Submit Flag  r Refresh  ? Help  q Quit"
     elif view == "admin":

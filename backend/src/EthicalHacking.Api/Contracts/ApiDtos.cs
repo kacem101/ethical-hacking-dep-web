@@ -58,6 +58,19 @@ public sealed record TopicDetailDto(
 
 public sealed record AuthorDto(string Name, string? Github);
 public sealed record HintDto(string Id, int CostPoints, bool Unlocked, string? Text);
+public sealed record GuidedStepDto(
+    string Id,
+    string Phase,
+    string Title,
+    bool Unlocked,
+    string? Prompt,
+    IReadOnlyList<string> SearchKeywords,
+    string? CheckpointQuestion);
+public sealed record ChallengeGuideStateDto(
+    bool MindsetModeActive,
+    int UnlockedCount,
+    int TotalCount,
+    IReadOnlyList<GuidedStepDto> Steps);
 
 public sealed record ChallengeSummaryDto(
     string Id,
@@ -101,7 +114,8 @@ public sealed record ChallengeDetailDto(
     bool WriteupRevealed,
     LabInstanceDto? ActiveInstance,
     bool HasWriteup = true,
-    int StudyNotesCount = 0);
+    int StudyNotesCount = 0,
+    ChallengeGuideStateDto? MindsetGuide = null);
 
 public sealed record LabInstanceDto(
     Guid Id,
@@ -117,7 +131,7 @@ public sealed record LabInstanceDto(
     DateTimeOffset ExpiresAtUtc);
 
 public sealed record SubmitFlagRequest(string Flag);
-public sealed record SubmitFlagResponse(bool Correct, bool AlreadySolved, bool IsGuided, int PointsAwarded, string Message);
+public sealed record SubmitFlagResponse(bool Correct, bool AlreadySolved, bool IsGuided, int PointsAwarded, string Message, string SolveMode = "independent");
 
 public sealed record WriteupResponse(
     string ChallengeId,

@@ -8,8 +8,8 @@
 
 ## Current Status & Next Step
 
-- **Active Phase:** Phases 1–6 Implemented & Statically/Unit-Integration Verified
-- **Immediate Next Step:** Run `.\scripts\setup-local.ps1` (Windows PowerShell) or `./scripts/setup-local.sh` (Linux/macOS/WSL2) with Docker Desktop running to build container images, bootstrap `k3d` (`eh-range`), boot the Compose control plane, and run live `ehctl launch <slug> --verify` + browser smoke checks.
+- **Active Phase:** Phases 1–7 Implemented & Statically/Unit-Integration Verified (7 Topics, 13 Doc Modules, 13 Challenges incl. 10 Web Labs + Guided Mindset Coach)
+- **Immediate Next Step:** Run `.\scripts\setup-local.ps1` (Windows PowerShell) or `./scripts/setup-local.sh` (Linux/macOS/WSL2) with Docker Desktop running to build all shared & challenge images, bootstrap `k3d` (`eh-range`), boot the Compose control plane, and run live `ehctl launch <slug> --verify` + browser smoke checks.
 
 ---
 
@@ -30,6 +30,11 @@
 | ADR-011 | 2026-12-17 | **Separate `docker-compose.k3s.yml` Override for `k3d-eh-range`** | Hard external `k3d-eh-range` in base `docker-compose.yml` breaks Docker-only users | Base `docker-compose.yml` works standalone; `docker-compose.k3s.yml` mounts `/run/kube/config:ro` (`https://k3d-eh-range-server-0:6443`) and attaches `k3d-eh-range` net (`serverlb:80`). |
 | ADR-012 | 2026-12-17 | **SSE-Only Streaming + Learning-First In-Repo `WRITEUP.md`** | SignalR adds unneeded complexity; hard `403` writeup lock clashes with public club learning goal | `.NET 10` `TypedResults.ServerSentEvents` only; `WRITEUP.md` lives in repo path with dashboard **Show Writeup** button + Guided vs Independent solve tracking. |
 | ADR-013 | 2026-12-17 | **Gate Next.js `output: "standalone"` via `NEXT_OUTPUT_STANDALONE=true`** | `output: "standalone"` fails with Windows `EPERM` symlink error under pnpm on hosts without Developer Mode | Linux `web/Dockerfile` builds standalone image (`NEXT_OUTPUT_STANDALONE=true`), while Windows local `pnpm build` completes cleanly without symlink errors. |
+| ADR-014 | 2026-12-18 | **Guided Mindset Mode (`guided_steps` + `SolveMode`) & Idempotent Startup DDL** | Jump from no hints straight to full `WRITEUP.md` short-circuits recon habits; existing Postgres DB volumes need smooth column/table upgrades | Added `guided_steps` schema (`recon -> search -> hypothesis -> chain -> harden`), `/api/v1/challenges/{id}/guide/enable` & `/guide/next`, `ChallengeGuideActivations` table, `SolveMode` (`independent \| mindset \| walkthrough`), and idempotent DDL in `ReconciliationAndReaperWorkers.cs`. |
+| ADR-015 | 2026-12-18 | **10-Web-Lab Curriculum Matrix + `Insane` Tier (`500` pts) & Topic 07** | Original 5 starters lacked progressive Web depth and explicit blackbox-reasoning chaining track | Reclassified all 5 starter labs to `easy` (`100`/`150` pts), stripped spoiler solutions from docs, added Topic `07-web-reasoning-and-chaining`, and shipped 8 new multi-service Web labs (`easy`, `medium`, `hard`, `insane`). |
+| ADR-016 | 2026-12-18 | **Hardened Tmpfs State, Unprivileged Port 80, & Proxy Header Preservation** | SQLite/stateful labs fail on `read_only_rootfs: true`; non-root IMDS needs `:80`; Caddy consumes `Connection` hop-by-hop headers | Added `writable_tmpfs` mounts (`rw,noexec,nosuid,size=64m`), container `net.ipv4.ip_unprivileged_port_start=80` sysctl, Caddy `trusted_proxies`, and `X-Forwarded-Connection` forwarding in `CaddyRouteManager.cs`. |
+| ADR-017 | 2026-12-18 | **Field Manual / Terminal Broadsheet Design System (`DESIGN.md`), Light/Dark Semantic Tokens, & Banner Integration** | Existing UI was dark-only emerald/slate tokens with `rounded-xl`/`rounded-lg`, hardcoded Tailwind color literals, and a static ASCII hero | Added `DESIGN.md` + tokenized `globals.css` (`:root` warm paper light theme, `[data-theme="dark"]` green-black theme, forced `border-radius: 0`, flat `.eh-*` components, offset-block elevation, reduced-motion rules); pre-hydration theme script in `layout.tsx` + `ThemeToggle` (`localStorage["eh-theme"]`); migrated all pages/components off rounded/palette/gradient classes; integrated `scripts/ethical_hacking_banner.py` skull art, taglines, boot lines, and footer into `BannerHero` via `web/src/lib/banner.ts`. |
+| ADR-018 | 2026-12-18 | **Detached Stop-Lab Cleanup & Shared Instance Error Surface** | Closing the stop dialog could cancel in-flight cleanup; driver failures were swallowed or left dialog/buttons stuck | `DELETE /api/v1/instances/{id}` uses a detached 30s `CancellationTokenSource`, maps driver stop failure to `502`, tolerates Docker `NotFound`/`Conflict` during cleanup, and the Web Lab Dock/Running Labs/Navbar/Admin surfaces disable controls while busy, close dialogs on completion, and show `lastError` in alert components. |
 
 ---
 
@@ -75,6 +80,23 @@
 - [x] Pass `scripts/validate_repo.py --strict` (6 topics, 5 challenges, 0 errors/warnings)
 - [ ] Run live host container verification (`.\scripts\setup-local.ps1`, Docker/K3s runtime launches, `verify.py` live smoke tests) outside terminal sandbox
 
+### Phase 7 — Web Curriculum Expansion (10 Web Labs), Guided Mindset Mode & `Insane` Support
+- [x] Reclassify starter challenges to `easy` (`100`/`150` pts), remove doc exploit spoilers, and author deep non-spoiler reading modules across Topics `01`–`07` (13 docs total)
+- [x] Implement `guided_steps` schema validation, `SolveMode` (`independent | mindset | walkthrough`), `POST /api/v1/challenges/{id}/guide/enable` & `/guide/next`, and idempotent PostgreSQL startup DDL
+- [x] Add `Insane` difficulty badge/filtering and **Guided Mindset Coach** UI/TUI (`LabDock.tsx`, `CatalogSearchBar.tsx`, `semantic.ts`)
+- [x] Author 8 new realistic Web challenges (`proxy-cache-deception`, `mass-assignment-role-chain`, `oauth-jwks-race`, `sqli-ledger-search`, `ssti-jinja-sandbox`, `xxe-ssrf-pdf-pipeline`, `hop-by-hop-desync-ssti`, `blind-sqli-crypto-oracle`) -> 13 total challenges (10 Web, 2 Cloud, 1 Net)
+- [x] Update `scripts/setup-local.ps1` and `scripts/setup-local.sh` image builds for all new lab images + support `writable_tmpfs`, `trusted_proxies`, and `X-Forwarded-Connection`
+- [x] Pass all post-expansion offline/unit/integration suites (`validate_repo.py --strict`: 7 topics, 13 challenges; `dotnet test`: 22/22 passed; `pytest`: 10/10 passed; Web `tsc`/`lint`/`build`: 0 errors, 8 routes)
+- [ ] Run live host container verification (`.\scripts\setup-local.ps1`, multi-container builds, and live `verify.py` smoke checks across all 13 labs) outside terminal sandbox
+
+### Phase 8 — Field Manual Redesign, Theming, Banner Integration & Stop-Flow Hardening
+- [x] Author `DESIGN.md` (Field Manual / Terminal Broadsheet design system, token tables, component contracts, accessibility floor, anti-slop guard)
+- [x] Replace dark-only palette/rounded utilities across every `web/src` page and component with semantic `--eh-*` tokens (light paper default + `[data-theme="dark"]` terminal theme), square-corner guard, flat `.eh-*` components, and pre-hydration `eh-theme` script + `ThemeToggle`
+- [x] Integrate `scripts/ethical_hacking_banner.py` skull art, rotating taglines, boot checks, scope bar, and footer into `BannerHero` via `web/src/lib/banner.ts` (typewriter respects `prefers-reduced-motion`)
+- [x] Harden stop-lab flow: detached 30s cleanup `CancellationTokenSource` and `502` driver-failure mapping in `DELETE /api/v1/instances/{id}`, idempotent Docker cleanup, disabled busy controls, auto-closing dialogs, and shared `lastError` alerts across Lab Dock, Running Labs, Navbar tray, and Admin console
+- [x] Static slop grep guard passes (no `rounded-*`, gradients, blurs, drop shadows, or Tailwind palette literals outside token definitions in `globals.css`)
+- [ ] Re-run `pnpm --dir web build`, `pnpm --dir web lint`, `dotnet test`, and `pytest` after the redesign (blocked this session: sandbox cannot spawn `pwsh.exe`, `Access is denied (os error 5)`); verify live on `http://localhost:3000` once the dev server is restarted
+
 ---
 
 ## What Worked / What Didn't (Empirical Notes)
@@ -99,3 +121,8 @@
 7. **Corepack Pulling `pnpm@12` (`ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION`) & `k3d` PATH Refresh in `setup-local.ps1`:**
    - *What didn't:* On the user's host run of `.\scripts\setup-local.ps1`, `corepack enable pnpm` inside `web/Dockerfile` downloaded `pnpm 12.29.0`, whose default 24h `minimumReleaseAge` policy rejected freshly published dependencies (`@isaacs/nonrecursive-glob-match@1.1.4`, `minimatch@11.0.15`, etc.) from `pnpm-lock.yaml`; additionally, `k3d` existed in the WinGet Packages directory in Windows Registry PATH but wasn't yet visible in the active PowerShell session's `$env:PATH`.
    - *Fix that worked:* Pinned `"packageManager": "pnpm@10.33.2"` in `web/package.json` and `corepack prepare pnpm@10.33.2 --activate` in `web/Dockerfile`, and added `Refresh-SessionPath` + WinGet package fallback + `host.docker.internal` kubeconfig rewrite in `scripts/setup-local.ps1`.
+8. **Windows Sandbox Loopback IPC Blocking `.NET` VSTest & Python `asyncio` / Textual Tests:**
+   - *Observation:* Running `dotnet test` and Textual `Pilot` tests (`pytest tooling\tests`) inside the restricted Windows terminal sandbox stalled indefinitely (`vstest.console <-> testhost` TCP socket IPC and `asyncio.new_event_loop()` -> `socket.socketpair()` on `127.0.0.1` both blocked waiting on loopback `accept()`). Similarly, `pnpm --dir web build` hit a single transient `EPERM: mkdir .next\server\app\topics` on Windows.
+   - *Outcome:* Retrying `pnpm --dir web build` succeeded on retry (`Next.js 15.5.31`, 8 routes), and running `dotnet test` and `pytest` cleanly outside the loopback restriction confirmed `22/22` .NET tests pass (`5.73s` with `--blame-hang-timeout 10s`) and `10/10` Python CLI/TUI tests pass (`31.23s`).
+9. **Resumed Phase 7 Verification Audit (`writable_tmpfs`, `X-Forwarded-Connection`, & Cross-Platform `verify.py`):**
+   - *Outcome:* Confirmed all SQLite-backed labs (`mass-assignment-role-chain`, `oauth-jwks-race/web`, `sqli-ledger-search`, `blind-sqli-crypto-oracle/portal`) store DBs under `/data` backed by `writable_tmpfs` while keeping `read_only_rootfs: true`; `hop-by-hop-desync-ssti/edge` reads both `Connection` and Caddy's `X-Forwarded-Connection` forwarding header; no challenge leaks `EH_FLAG` at runtime; and all new `verify.py` scripts target `127.0.0.1:8080` with explicit `Host` headers and are built in both `setup-local.ps1` and `setup-local.sh`.

@@ -16,10 +16,19 @@ class ImdsHandler(BaseHTTPRequestHandler):
         if self.path == "/health":
             self._json(200, {"status": "ok"})
             return
-        if self.path == "/latest/meta-data/":
+        if self.path == "/":
+            self._text(200, "latest/\n")
+            return
+        if self.path in ("/latest", "/latest/"):
+            self._text(200, "meta-data/\n")
+            return
+        if self.path in ("/latest/meta-data", "/latest/meta-data/"):
             self._text(200, "ami-id\nhostname\niam/\n")
             return
-        if self.path == "/latest/meta-data/iam/security-credentials/":
+        if self.path in ("/latest/meta-data/iam", "/latest/meta-data/iam/"):
+            self._text(200, "security-credentials/\n")
+            return
+        if self.path in ("/latest/meta-data/iam/security-credentials", "/latest/meta-data/iam/security-credentials/"):
             self._text(200, f"{ROLE_NAME}\n")
             return
         if self.path == f"/latest/meta-data/iam/security-credentials/{ROLE_NAME}":
@@ -56,4 +65,5 @@ class ImdsHandler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    HTTPServer(("0.0.0.0", 8080), ImdsHandler).serve_forever()
+    port = int(os.environ.get("IMDS_PORT", "80"))
+    HTTPServer(("0.0.0.0", port), ImdsHandler).serve_forever()

@@ -1,0 +1,98 @@
+id: blind-sqli-crypto-oracle
+topic_id: 07-web-reasoning-and-chaining
+title: CipherDocs Audit Query & KMS Ticket Oracle
+pillar: web
+difficulty: insane
+points: 500
+tags:
+  - blind-sqli
+  - second-order-sqli
+  - padding-oracle
+  - aes-cbc
+  - chaining
+authors:
+  - name: Ethical Hacking Dept
+summary: Analyze a zero-trust workspace audit reporting API and encrypted KMS ticket verifier to trace how persisted sort state and block-cipher error differences interact.
+learning_outcomes:
+  - Detect and extract hidden database records through second-order boolean SQL query behavior shifts.
+  - Understand how PKCS#7 unpadding error distinctions undermine AES-CBC confidentiality and ticket integrity without an Encrypt-then-MAC check.
+hints:
+  - id: hint-1
+    cost_points: 50
+    text: Notice how workspace sort preferences flow into audit report SQL ordering and inspect whether /api/tickets/exchange differentiates padding errors from JSON validation errors.
+guided_steps:
+  - id: recon-vault-surface
+    phase: recon
+    title: Inspect workspace creation, report generation, and ticket endpoints
+    prompt: Review client scripts under /static/vault.js to understand how workspaces store sort preferences and which endpoints validate encrypted KMS ticket hex strings.
+    search_keywords:
+      - Second-order SQL injection pattern
+      - SQLite ORDER BY CASE WHEN boolean blind inference
+    checkpoint_question: Which field saved at workspace creation is evaluated later during audit reporting?
+  - id: search-sqli-oracle
+    phase: search
+    title: Probe boolean SQL behavior in ORDER BY reporting queries
+    prompt: Test how SQLite handles conditional subqueries in ORDER BY clauses when true vs false branches trigger scalar vs multi-row errors, then query sqlite_master to inspect hidden tables.
+    search_keywords:
+      - SQLite ORDER BY sub-select returns more than 1 row oracle
+      - SQLite boolean blind hex substring extraction
+    checkpoint_question: Which table stores the encrypted KMS seed ticket?
+  - id: search-cbc-oracle
+    phase: search
+    title: Examine AES-CBC PKCS#7 validation responses
+    prompt: Send slightly modified ciphertext hex bytes to the ticket exchange route and compare padding failure responses against JSON parsing failure responses.
+    search_keywords:
+      - AES-CBC PKCS7 padding oracle decryption and forgery
+      - CBC bit flipping multi-block ciphertext construction
+    checkpoint_question: Why does revealing whether padding succeeded allow both decrypting a nonce and constructing a privileged ticket?
+  - id: chain-kms-exchange
+    phase: chain
+    title: Recover the session nonce and construct an admin export ticket
+    prompt: Use the recovered boot nonce from the leaked ticket inside a forged administrative ticket payload encrypted backward via the same oracle.
+    search_keywords:
+      - AEAD AES-GCM vs CBC unauthenticated padding oracle
+      - Encrypt-then-MAC HMAC verification
+    checkpoint_question: Which fields and exact nonce value are required to pass KMS exchange authorization?
+runtime:
+  driver: docker
+  ttl_minutes: 90
+  entry_service: portal
+  entry_port: 8080
+  protocol: http
+  services:
+    - name: kms-signer
+      image: eh-chal-blind-sqli-crypto-oracle-kms:local
+      dev_dockerfile: kms/Dockerfile
+      network_tier: internal
+      read_only_rootfs: true
+      writable_tmpfs:
+        - /tmp
+      user: "1000:1000"
+      resources:
+        cpu: 0.25
+        memory_mb: 96
+        pids_limit: 48
+      healthcheck_path: /health
+    - name: portal
+      image: eh-chal-blind-sqli-crypto-oracle-portal:local
+      dev_dockerfile: portal/Dockerfile
+      network_tier: both
+      depends_on:
+        - kms-signer
+      read_only_rootfs: true
+      writable_tmpfs:
+        - /data
+        - /tmp
+      user: "1000:1000"
+      resources:
+        cpu: 0.5
+        memory_mb: 160
+        pids_limit: 64
+      healthcheck_path: /health
+flag:
+  mode: dynamic_file
+  flag_target_service: kms-signer
+  pattern: "EH{...}"
+solution:
+  writeup_path: solution/WRITEUP.md
+  verify_script: solution/verify.py

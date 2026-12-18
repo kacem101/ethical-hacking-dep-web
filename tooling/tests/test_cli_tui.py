@@ -12,8 +12,16 @@ from typer.testing import CliRunner
 from eh_tooling.cli import app
 from eh_tooling.tui.app import EthicalHackingTui
 from eh_tooling.tui.banner import COMPACT_BANNER, render_banner
-from eh_tooling.tui.modals import ConfirmModal, FlagSubmitModal, HelpModal, InspectorModal, LoginModal, WriteupModal
-from eh_tooling.tui.theme import PLUM_DARK, solve_status_label, writeup_status_label
+from eh_tooling.tui.modals import (
+    ConfirmModal,
+    FlagSubmitModal,
+    HelpModal,
+    InspectorModal,
+    LoginModal,
+    MindsetGuideModal,
+    WriteupModal,
+)
+from eh_tooling.tui.theme import PLUM_DARK, difficulty_label, solve_status_label, writeup_status_label
 
 
 class FakeRangeClient:
@@ -22,6 +30,8 @@ class FakeRangeClient:
         self.stopped_ids: list[str] = []
         self.launched_ids: list[str] = []
         self.submitted_flags: list[tuple[str, str]] = []
+        self.guide_enabled: list[str] = []
+        self.guide_unlocked_count: int = 0
         self._user = {"id": "u1", "username": "kacem", "email": "kacem@club.org", "role": "admin"}
         self._topics = [
             {
@@ -205,6 +215,43 @@ class FakeRangeClient:
     def reveal_writeup(self, challenge_id: str) -> dict[str, Any]:
         return {"challengeId": challenge_id, "title": "Writeup", "markdownBody": "# Steps\n1. Inspect token."}
 
+    def _guide_payload(self, active: bool, unlocked: int) -> dict[str, Any]:
+        steps = [
+            {
+                "id": "s1",
+                "phase": "recon",
+                "title": "Inspect JWT Header",
+                "unlocked": unlocked >= 1,
+                "prompt": "Decode the header returned by /token." if unlocked >= 1 else None,
+                "searchKeywords": ["RFC 7515 kid parameter"] if unlocked >= 1 else [],
+                "checkpointQuestion": "Where does the kid header point?" if unlocked >= 1 else None,
+            },
+            {
+                "id": "s2",
+                "phase": "hypothesis",
+                "title": "Check Key Resolution",
+                "unlocked": unlocked >= 2,
+                "prompt": "Test how file paths resolve during signature verification." if unlocked >= 2 else None,
+                "searchKeywords": ["JWT kid path traversal"] if unlocked >= 2 else [],
+                "checkpointQuestion": "Which empty readable file always exists on Linux?" if unlocked >= 2 else None,
+            },
+        ]
+        return {"mindsetModeActive": active, "unlockedCount": unlocked, "totalCount": 2, "steps": steps}
+
+    def get_challenge(self, challenge_id: str) -> dict[str, Any]:
+        base = next((c for c in self._challenges if c["id"] == challenge_id), self._challenges[0])
+        return {**base, "mindsetGuide": self._guide_payload(bool(self.guide_enabled), self.guide_unlocked_count)}
+
+    def enable_mindset_guide(self, challenge_id: str) -> dict[str, Any]:
+        if challenge_id not in self.guide_enabled:
+            self.guide_enabled.append(challenge_id)
+        self.guide_unlocked_count = max(1, self.guide_unlocked_count)
+        return self._guide_payload(True, self.guide_unlocked_count)
+
+    def next_mindset_step(self, challenge_id: str) -> dict[str, Any]:
+        self.guide_unlocked_count = min(2, max(1, self.guide_unlocked_count + 1))
+        return self._guide_payload(True, self.guide_unlocked_count)
+
 
 def test_banner_and_semantic_labels_respect_no_color(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("NO_COLOR", "1")
@@ -224,6 +271,7 @@ def test_banner_and_semantic_labels_respect_no_color(monkeypatch: pytest.MonkeyP
     assert guided == "! GUIDED"
     assert running == "● RUNNING"
     assert wu_ready == "i READY"
+    assert difficulty_label("insane", PLUM_DARK, plain=True) == "INSANE"
 
 
 def test_cli_doctor_json_and_no_color(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -245,8 +293,8 @@ def test_cli_validate_strict_json(monkeypatch: pytest.MonkeyPatch) -> None:
     assert res.exit_code == 0, res.stdout
     payload = json.loads(res.stdout)
     assert payload["ok"] is True
-    assert payload["topics"] == 6
-    assert payload["challenges"] == 5
+    assert payload["topics"] == 7
+    assert payload["challenges"] == 13
 
 
 @pytest.mark.asyncio
@@ -406,4 +454,28 @@ async def test_tui_modals_login_flag_writeup_and_safe_confirm() -> None:
         await pilot.pause(0.05)
         assert not isinstance(tui.screen, WriteupModal)
 
+        await pilot.press("q")
+
+
+@pytest.mark.asyncio
+async def test_tui_mindset_guide_modal_enables_and_advances_steps() -> None:
+    client = FakeRangeClient()
+    tui = EthicalHackingTui(client=client)  # type: ignore[arg-type]
+    async with tui.run_test(size=(160, 48)) as pilot:
+        await pilot.pause(0.15)
+        await pilot.press("2")
+        await pilot.pause(0.05)
+        await pilot.press("G")
+        await pilot.pause(0.1)
+        assert isinstance(tui.screen, MindsetGuideModal)
+        await pilot.click("#btn-guide-enable")
+        await pilot.pause(0.1)
+        assert client.guide_enabled == ["jwt-kid-bola"]
+        assert client.guide_unlocked_count == 1
+        await pilot.click("#btn-guide-next")
+        await pilot.pause(0.1)
+        assert client.guide_unlocked_count == 2
+        await pilot.press("escape")
+        await pilot.pause(0.05)
+        assert not isinstance(tui.screen, MindsetGuideModal)
         await pilot.press("q")

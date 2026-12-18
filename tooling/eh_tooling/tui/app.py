@@ -18,6 +18,7 @@ from eh_tooling.tui.modals import (
     HelpModal,
     InspectorModal,
     LoginModal,
+    MindsetGuideModal,
     WriteupModal,
 )
 from eh_tooling.tui.renderers import (
@@ -88,6 +89,7 @@ class EthicalHackingTui(App[None]):
         Binding("l", "launch_selected", "Launch"),
         Binding("f", "submit_flag", "Flag"),
         Binding("o", "open_writeup", "Writeup"),
+        Binding("G", "open_mindset_guide", "Guide"),
         Binding("m", "complete_next_doc", "Mark Doc", show=False),
         Binding("e", "extend_selected", "Extend"),
         Binding("x", "stop_selected", "Stop"),
@@ -646,6 +648,19 @@ class EthicalHackingTui(App[None]):
                 self.action_refresh_all()
 
         self.push_screen(WriteupModal(self.client, chal, self.palette), on_done)
+
+    def action_open_mindset_guide(self) -> None:
+        chal = self._selected_challenge()
+        if not chal:
+            self._set_feedback("warning", "Select a challenge first.")
+            return
+
+        def on_done(activated: bool | None) -> None:
+            if activated:
+                self._set_feedback("info", f"Guided Mindset Coach active for {chal['id']}.")
+                self.action_refresh_all()
+
+        self.push_screen(MindsetGuideModal(self.client, chal, self.palette), on_done)
 
     def action_complete_next_doc(self) -> None:
         chal = self._selected_challenge()

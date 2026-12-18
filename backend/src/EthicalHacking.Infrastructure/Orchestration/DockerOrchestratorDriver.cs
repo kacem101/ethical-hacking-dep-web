@@ -381,19 +381,7 @@ public sealed class DockerOrchestratorDriver : IOrchestratorDriver, IDisposable
             tmpfs[dir] = "rw,noexec,nosuid,size=64m";
         }
 
-        var hostConfig = new HostConfig
-        {
-            NetworkMode = primaryNet,
-            ReadonlyRootfs = svc.ReadOnlyRootfs,
-            Privileged = false,
-            CapDrop = ["ALL"],
-            SecurityOpt = ["no-new-privileges:true"],
-            Memory = svc.Resources.MemoryMb * 1024L * 1024L,
-            NanoCPUs = (long)(svc.Resources.Cpu * 1_000_000_000L),
-            PidsLimit = svc.Resources.PidsLimit,
-            Mounts = mounts,
-            Tmpfs = tmpfs
-        };
+        var hostConfig = BuildServiceHostConfig(svc, primaryNet, mounts, tmpfs);
 
         var exposedPorts = new Dictionary<string, EmptyStruct>();
         if (isEntry && isTcp)
@@ -491,7 +479,14 @@ public sealed class DockerOrchestratorDriver : IOrchestratorDriver, IDisposable
         }, ct);
         foreach (var c in containers)
         {
-            await _client.Containers.RemoveContainerAsync(c.ID, new ContainerRemoveParameters { Force = true, RemoveVolumes = true }, ct);
+            try
+            {
+                await _client.Containers.RemoveContainerAsync(c.ID, new ContainerRemoveParameters { Force = true, RemoveVolumes = true }, ct);
+            }
+            catch (DockerApiException ex) when (ex.StatusCode is System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.Conflict)
+            {
+                _logger.LogDebug(ex, "Container {ContainerId} for lab {ShortId} already removed or removal in progress.", c.ID, shortId);
+            }
         }
 
         // 3. Remove per-instance networks.
@@ -511,6 +506,30 @@ public sealed class DockerOrchestratorDriver : IOrchestratorDriver, IDisposable
             // Ignore if volume wasn't created.
         }
     }
+
+    public static HostConfig BuildServiceHostConfig(
+        ServiceAllowlistSpec svc,
+        string primaryNet,
+        List<Mount> mounts,
+        Dictionary<string, string> tmpfs) =>
+        new()
+        {
+            NetworkMode = primaryNet,
+            ReadonlyRootfs = svc.ReadOnlyRootfs,
+            Privileged = false,
+            CapDrop = ["ALL"],
+            SecurityOpt = ["no-new-privileges:true"],
+            // Allow non-root UID >= 1000 containers (e.g., mock IMDS on :80) to bind port 80 inside their own netns.
+            Sysctls = new Dictionary<string, string>
+            {
+                ["net.ipv4.ip_unprivileged_port_start"] = "80"
+            },
+            Memory = svc.Resources.MemoryMb * 1024L * 1024L,
+            NanoCPUs = (long)(svc.Resources.Cpu * 1_000_000_000L),
+            PidsLimit = svc.Resources.PidsLimit,
+            Mounts = mounts,
+            Tmpfs = tmpfs
+        };
 
     private string BuildHttpAccessUrl(string hostHeader) => _rangeOpts.ExposureMode switch
     {

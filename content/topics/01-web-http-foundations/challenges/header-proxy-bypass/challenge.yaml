@@ -17,6 +17,31 @@ hints:
   - id: hint-1
     cost_points: 10
     text: Check the HTML source or HTTP response headers for how /admin checks client identity.
+guided_steps:
+  - id: recon-headers
+    phase: recon
+    title: Inspect response differences across / and /admin
+    prompt: Compare status codes and error text returned by GET / versus GET /admin before crafting headers.
+    search_keywords:
+      - HTTP reverse proxy path rewrite header
+      - X-Original-URL perimeter bypass
+    checkpoint_question: Which layer appears to reject /admin directly?
+  - id: hypothesis-client-ip
+    phase: hypothesis
+    title: Test trusted client-identity forwarding assumptions
+    prompt: Once an internal route executes behind a proxy, inspect what IP restriction error it returns and trace how proxies signal caller IP.
+    search_keywords:
+      - X-Forwarded-For spoofing reverse proxy
+      - RFC 7239 Forwarded header
+    checkpoint_question: How can an upstream handler decide whether the caller came from localhost?
+  - id: harden-trust-boundary
+    phase: harden
+    title: Review proxy and handler defense alignment
+    prompt: Consider how trusted proxy CIDRs and handler-level auth prevent spoofing across multi-hop deployments.
+    search_keywords:
+      - ASP.NET Core ForwardedHeadersOptions KnownProxies
+      - Caddy trusted_proxies configuration
+    checkpoint_question: Why is perimeter URL filtering alone insufficient?
 runtime:
   driver: docker
   ttl_minutes: 60

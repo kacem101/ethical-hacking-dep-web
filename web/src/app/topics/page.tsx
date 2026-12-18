@@ -49,6 +49,7 @@ function TopicsContent() {
   const [topics, setTopics] = useState<TopicSummary[]>([]);
   const [availableTags, setAvailableTags] = useState<TagFacet[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     setFilters(initialFilters);
@@ -79,6 +80,7 @@ function TopicsContent() {
   const loadTopics = useCallback(async () => {
     setLoading(true);
     try {
+      setLoadError(null);
       const qs = new URLSearchParams();
       if (filters.q.trim()) qs.set("q", filters.q.trim());
       if (filters.tags.length > 0) qs.set("tags", filters.tags.join(","));
@@ -88,6 +90,9 @@ function TopicsContent() {
       const res = await apiFetch<CatalogSearchResponse>(`/api/v1/search?${qs.toString()}`);
       setTopics(res.topics);
       setAvailableTags(res.availableTags);
+    } catch {
+      setTopics([]);
+      setLoadError("Unable to load topic tracks. Check that the range API is reachable and try again.");
     } finally {
       setLoading(false);
     }
@@ -104,22 +109,24 @@ function TopicsContent() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-balance">Topic Tracks</h1>
-          <p className="mt-1 text-sm text-[var(--eh-text-tertiary)] text-pretty">
+          <h1 className="text-2xl font-bold tracking-tight text-balance text-[var(--eh-text-primary)] sm:text-3xl">
+            Topic Tracks
+          </h1>
+          <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-[var(--eh-text-tertiary)] text-pretty">
             Structured field manuals separated clearly from hands-on lab mastery and writeup readiness.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 font-mono-data text-[11px]">
-          <span className="inline-flex items-center gap-1 rounded border border-sky-500/35 bg-sky-950/45 px-2 py-0.5 text-sky-300">
-            <BookOpen className="size-3" /> Modules Read
+          <span className="eh-badge eh-badge-info">
+            <BookOpen className="size-3" aria-hidden="true" /> Modules Read
           </span>
-          <span className="inline-flex items-center gap-1 rounded border border-emerald-500/35 bg-emerald-950/45 px-2 py-0.5 text-emerald-300">
-            <ShieldCheck className="size-3" /> Labs Solved
+          <span className="eh-badge eh-badge-success">
+            <ShieldCheck className="size-3" aria-hidden="true" /> Labs Solved
           </span>
-          <span className="inline-flex items-center gap-1 rounded border border-violet-500/35 bg-violet-950/40 px-2 py-0.5 text-violet-300">
-            <FileCheck2 className="size-3" /> Writeups
+          <span className="eh-badge eh-badge-violet">
+            <FileCheck2 className="size-3" aria-hidden="true" /> Writeups
           </span>
         </div>
       </div>
@@ -135,33 +142,40 @@ function TopicsContent() {
       />
 
       {loading ? (
-        <div className="space-y-3">
+        <div className="space-y-3" role="status" aria-label="Loading topics">
           {[1, 2, 3].map((n) => (
-            <div
-              key={n}
-              className="h-36 animate-pulse rounded-xl border border-[var(--eh-border)] bg-[var(--eh-surface-1)]"
-            />
+            <div key={n} className="eh-panel h-36 animate-pulse" />
           ))}
         </div>
+      ) : loadError ? (
+        <div className="eh-panel p-8 text-center">
+          <p role="alert" className="text-sm text-[var(--eh-text-secondary)]">
+            {loadError}
+          </p>
+          <button
+            type="button"
+            onClick={() => void loadTopics()}
+            className="eh-btn eh-btn-primary mt-3"
+          >
+            Retry
+          </button>
+        </div>
       ) : topics.length === 0 ? (
-        <div className="rounded-xl border border-[var(--eh-border)] bg-[var(--eh-surface-1)] p-8 text-center">
+        <div className="eh-panel p-8 text-center">
           <p className="text-sm text-[var(--eh-text-secondary)]">
             {filtersActive ? "No topics match your search or completion filter." : "No topics synced yet."}
           </p>
-          <div className="mt-3 flex justify-center gap-2">
+          <div className="mt-3 flex flex-wrap justify-center gap-2">
             {filtersActive && (
               <button
                 type="button"
                 onClick={() => updateFilters(DEFAULT_CATALOG_FILTERS)}
-                className="inline-flex min-h-10 items-center rounded-lg bg-[var(--eh-cta-bg)] px-4 text-xs font-semibold text-[var(--eh-cta-fg)]"
+                className="eh-btn eh-btn-primary"
               >
                 Reset filters
               </button>
             )}
-            <Link
-              href="/contribute"
-              className="inline-flex min-h-10 items-center rounded-lg border border-[var(--eh-border-strong)] bg-[var(--eh-surface-2)] px-4 text-xs font-medium text-[var(--eh-text-primary)]"
-            >
+            <Link href="/contribute" className="eh-btn eh-btn-secondary">
               Create a topic
             </Link>
           </div>
@@ -170,8 +184,12 @@ function TopicsContent() {
         <div className="space-y-3">
           {topics.map((t) => {
             const Icon = t.pillar === "cloud" ? Cloud : t.pillar === "net" ? Network : Globe;
-            const iconColor =
-              t.pillar === "cloud" ? "text-sky-400" : t.pillar === "net" ? "text-amber-400" : "text-emerald-400";
+            const iconClass =
+              t.pillar === "cloud"
+                ? "eh-text-cloud"
+                : t.pillar === "net"
+                  ? "eh-text-net"
+                  : "eh-text-web";
             const allDocsDone = t.docsCount > 0 && t.docsCompleted === t.docsCount;
             const allLabsDone = t.challengesCount > 0 && t.challengesSolved === t.challengesCount;
             const fullyDone =
@@ -186,48 +204,40 @@ function TopicsContent() {
             const liveCount = t.activeInstancesCount ?? 0;
 
             return (
-              <div
+              <article
                 key={t.id}
-                className={`rounded-xl border bg-[var(--eh-surface-1)] p-5 transition-colors hover:border-[var(--eh-border-strong)] ${
-                  fullyDone
-                    ? "border-emerald-500/40 border-l-2 border-l-emerald-400"
-                    : allDocsDone
-                      ? "border-[var(--eh-border)] border-l-2 border-l-sky-400"
-                      : "border-[var(--eh-border)]"
+                className={`eh-panel p-5 transition-colors hover:border-[var(--eh-border-strong)] ${
+                  fullyDone ? "eh-edge-left-success" : allDocsDone ? "eh-edge-left-info" : ""
                 }`}
               >
                 <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
-                  <div className="flex-1 space-y-2.5">
+                  <div className="min-w-0 flex-1 space-y-2.5">
                     <div className="flex flex-wrap items-center gap-2.5">
-                      <Icon className={`size-4 ${iconColor}`} />
+                      <Icon className={`size-4 shrink-0 ${iconClass}`} aria-hidden="true" />
                       <span className="font-mono-data text-xs text-[var(--eh-text-muted)]">
                         {String(t.order).padStart(2, "0")}
                       </span>
                       <Link
                         href={`/topics/${t.id}`}
-                        className="text-base font-semibold text-[var(--eh-text-primary)] hover:text-sky-300"
+                        className="text-base font-semibold text-[var(--eh-text-primary)] transition-colors hover:text-[var(--eh-accent)]"
                       >
                         {t.title}
                       </Link>
                       {liveCount > 0 && (
-                        <span className="inline-flex items-center gap-1 rounded border border-teal-500/45 bg-teal-950/60 px-2 py-0.5 font-mono-data text-[10px] text-teal-200">
-                          <span className="size-1.5 animate-pulse rounded-full bg-teal-400" />
+                        <span className="eh-badge eh-badge-live">
+                          <span className="eh-live-dot" aria-hidden="true" />
                           <span>{liveCount} LIVE LAB</span>
                         </span>
                       )}
                       {t.challengesCount === 0 ? (
-                        <span className="rounded border border-[var(--eh-border)] bg-[var(--eh-inset)] px-2 py-0.5 text-[10px] text-[var(--eh-text-muted)]">
-                          Docs Reference Track
-                        </span>
+                        <span className="eh-badge eh-badge-neutral">Docs Reference Track</span>
                       ) : (
                         <span
-                          className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[10px] ${
-                            writeupsCount > 0
-                              ? "border-violet-500/35 bg-violet-950/45 text-violet-300"
-                              : "border-dashed border-[var(--eh-border)] bg-[var(--eh-inset)] text-[var(--eh-text-muted)]"
+                          className={`eh-badge ${
+                            writeupsCount > 0 ? "eh-badge-violet" : "eh-badge-dashed"
                           }`}
                         >
-                          <FileCheck2 className="size-3" />
+                          <FileCheck2 className="size-3" aria-hidden="true" />
                           <span>
                             {writeupsCount}/{t.challengesCount} writeups
                           </span>
@@ -240,30 +250,39 @@ function TopicsContent() {
                     </p>
 
                     <div className="grid max-w-xl gap-3 pt-1 sm:grid-cols-2">
-                      <div className="rounded-lg border border-sky-500/20 bg-[var(--eh-inset)] px-3 py-2">
+                      <div className="border border-[var(--eh-border)] bg-[var(--eh-inset)] px-3 py-2">
                         <div className="flex items-center justify-between text-[11px]">
-                          <span className="inline-flex items-center gap-1.5 font-medium text-sky-300">
-                            {allDocsDone ? <BookCheck className="size-3.5" /> : <BookOpen className="size-3.5" />}
+                          <span className="inline-flex items-center gap-1.5 font-medium eh-text-info">
+                            {allDocsDone ? (
+                              <BookCheck className="size-3.5" aria-hidden="true" />
+                            ) : (
+                              <BookOpen className="size-3.5" aria-hidden="true" />
+                            )}
                             <span>Reading Modules</span>
                           </span>
                           <span className="font-mono-data text-[var(--eh-text-secondary)]">
                             {t.docsCompleted}/{t.docsCount} read
                           </span>
                         </div>
-                        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-[var(--eh-surface-1)]">
-                          <div className="h-full rounded-full bg-sky-400" style={{ width: `${docsPct}%` }} />
+                        <div className="eh-progress mt-1.5">
+                          <div className="eh-progress-bar eh-bar-info h-full" style={{ width: `${docsPct}%` }} />
                         </div>
                       </div>
 
-                      <div className="rounded-lg border border-emerald-500/20 bg-[var(--eh-inset)] px-3 py-2">
+                      <div className="border border-[var(--eh-border)] bg-[var(--eh-inset)] px-3 py-2">
                         <div className="flex items-center justify-between text-[11px]">
                           <span
                             className={`inline-flex items-center gap-1.5 font-medium ${
-                              allLabsDone ? "text-emerald-300" : "text-[var(--eh-text-secondary)]"
+                              allLabsDone ? "eh-text-success" : "text-[var(--eh-text-secondary)]"
                             }`}
                           >
                             <CheckCircle2
-                              className={`size-3.5 ${allLabsDone ? "text-emerald-400" : "text-[var(--eh-text-muted)]"}`}
+                              className={`size-3.5 ${
+                                allLabsDone
+                                  ? "text-[var(--eh-success-fg)]"
+                                  : "text-[var(--eh-text-muted)]"
+                              }`}
+                              aria-hidden="true"
                             />
                             <span>Lab Challenges</span>
                           </span>
@@ -273,8 +292,11 @@ function TopicsContent() {
                               : `${t.challengesSolved}/${t.challengesCount}${guidedCount > 0 ? ` (${indepCount} ind · ${guidedCount} g)` : " solved"}`}
                           </span>
                         </div>
-                        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-[var(--eh-surface-1)]">
-                          <div className="h-full rounded-full bg-emerald-400" style={{ width: `${labsPct}%` }} />
+                        <div className="eh-progress mt-1.5">
+                          <div
+                            className="eh-progress-bar eh-bar-success h-full"
+                            style={{ width: `${labsPct}%` }}
+                          />
                         </div>
                       </div>
                     </div>
@@ -288,10 +310,11 @@ function TopicsContent() {
                               key={tag}
                               type="button"
                               onClick={() => toggleTag(tag)}
-                              className={`rounded border px-2 py-0.5 font-mono-data text-[11px] transition-colors ${
+                              aria-pressed={selected}
+                              className={`eh-badge min-h-7 transition-colors ${
                                 selected
-                                  ? "border-sky-400/60 bg-sky-950/55 text-sky-200"
-                                  : "border-[var(--eh-border)] bg-[var(--eh-inset)] text-[var(--eh-text-muted)] hover:border-sky-500/40 hover:text-sky-300"
+                                  ? "eh-badge-info"
+                                  : "eh-badge-neutral hover:border-[var(--eh-border-strong)] hover:text-[var(--eh-text-primary)]"
                               }`}
                             >
                               #{tag}
@@ -304,13 +327,13 @@ function TopicsContent() {
 
                   <Link
                     href={`/topics/${t.id}`}
-                    className="inline-flex min-h-10 shrink-0 items-center gap-1.5 self-start rounded-lg bg-[var(--eh-cta-bg)] px-3.5 text-xs font-semibold text-[var(--eh-cta-fg)] transition-colors hover:bg-[var(--eh-cta-hover)] sm:self-center"
+                    className="eh-btn eh-btn-primary shrink-0 gap-1.5 self-start sm:self-center"
                   >
                     <span>Open Field Manual</span>
-                    <ArrowRight className="size-4" />
+                    <ArrowRight className="size-4" aria-hidden="true" />
                   </Link>
                 </div>
-              </div>
+              </article>
             );
           })}
         </div>
@@ -323,9 +346,9 @@ export default function TopicsIndexPage() {
   return (
     <Suspense
       fallback={
-        <div className="space-y-3">
-          <div className="h-24 animate-pulse rounded-xl bg-[var(--eh-surface-1)]" />
-          <div className="h-44 animate-pulse rounded-xl bg-[var(--eh-surface-1)]" />
+        <div className="space-y-3" role="status" aria-label="Loading topics">
+          <div className="eh-panel h-24 animate-pulse" />
+          <div className="eh-panel h-44 animate-pulse" />
         </div>
       }
     >

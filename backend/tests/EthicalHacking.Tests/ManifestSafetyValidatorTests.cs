@@ -117,4 +117,66 @@ public sealed class ManifestSafetyValidatorTests
         Assert.Contains(violations, v => v.Contains("allowPrivilegeEscalation", StringComparison.Ordinal));
         Assert.Contains(violations, v => v.Contains("EH_FLAG", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void BuildServiceHostConfig_HardensContainerAndAllowsPort80InNetns()
+    {
+        var manifest = ManifestSafetyValidator.ValidateChallengeYaml(ValidDockerYaml, requireDigestImages: true);
+        var hostConfig = EthicalHacking.Infrastructure.Orchestration.DockerOrchestratorDriver.BuildServiceHostConfig(
+            manifest.Runtime.Services[0],
+            "eh-inst-test-internal",
+            [],
+            new Dictionary<string, string>());
+
+        Assert.False(hostConfig.Privileged);
+        Assert.True(hostConfig.ReadonlyRootfs);
+        Assert.Contains("ALL", hostConfig.CapDrop);
+        Assert.Contains("no-new-privileges:true", hostConfig.SecurityOpt);
+        Assert.Equal("80", hostConfig.Sysctls["net.ipv4.ip_unprivileged_port_start"]);
+    }
+
+    [Fact]
+    public void BuildCaddyRouteNode_ConfiguresTrustedProxiesForHeaderSpoofingLabs()
+    {
+        var route = new EthicalHacking.Core.Interfaces.RouteTarget("eh-route-test", "abcd1234.labs.localhost", "eh-inst-abcd1234-web:8080", true);
+        var node = EthicalHacking.Infrastructure.Routing.CaddyRouteManager.BuildCaddyRouteNode(route);
+        var handles = node["handle"]?.AsArray();
+        Assert.NotNull(handles);
+        var headerHandler = handles.FirstOrDefault(h => h?["handler"]?.GetValue<string>() == "headers")?.AsObject();
+        var setHeaders = headerHandler?["request"]?["set"]?.AsObject();
+        Assert.Equal("{http.request.header.Connection}", setHeaders?["X-Forwarded-Connection"]?[0]?.GetValue<string>());
+        var proxy = handles.FirstOrDefault(h => h?["handler"]?.GetValue<string>() == "reverse_proxy")?.AsObject();
+        Assert.NotNull(proxy);
+        var trusted = proxy["trusted_proxies"]?.AsArray();
+        Assert.NotNull(trusted);
+        Assert.Equal(2, trusted.Count);
+        Assert.Equal("0.0.0.0/0", trusted[0]?.GetValue<string>());
+        Assert.Equal("::/0", trusted[1]?.GetValue<string>());
+    }
+
+    [Fact]
+    public void Accepts_GuidedSteps_In_ChallengeYaml_And_Rejects_Unknown_Fields()
+    {
+        var withGuide = ValidDockerYaml + """
+
+            guided_steps:
+              - id: step-recon
+                phase: recon
+                title: Inspect entry response headers
+                prompt: Inspect all headers returned from / and /api/status before testing parameters.
+                search_keywords:
+                  - RFC 9110 reverse proxy forwarding headers
+                  - HTTP Server and Via headers
+                checkpoint_question: Which layer generated the status response you observed?
+            """;
+
+        var manifest = ManifestSafetyValidator.ValidateChallengeYaml(withGuide, requireDigestImages: true);
+        Assert.Single(manifest.GuidedSteps);
+        Assert.Equal("recon", manifest.GuidedSteps[0].Phase);
+        Assert.Equal(2, manifest.GuidedSteps[0].SearchKeywords.Count);
+
+        var withInvalidKey = withGuide + "\n    exploit: http://evil";
+        Assert.Throws<SafetyViolationException>(() =>
+            ManifestSafetyValidator.ValidateChallengeYaml(withInvalidKey, requireDigestImages: true));
+    }
 }

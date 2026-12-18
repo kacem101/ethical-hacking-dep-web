@@ -125,6 +125,8 @@ def writeup_status_label(chal: dict[str, Any], palette: ThemePalette, plain: boo
 
 def difficulty_label(difficulty: str, palette: ThemePalette, plain: bool | None = None) -> str:
     d = (difficulty or "easy").lower()
+    if d == "insane":
+        return paint("INSANE", palette.category, bold=True, plain=plain)
     if d == "hard":
         return paint("HARD", palette.error, bold=True, plain=plain)
     if d == "medium":

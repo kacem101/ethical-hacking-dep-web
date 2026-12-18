@@ -49,7 +49,6 @@ export function ActiveInstancesProvider({ children }: { children: React.ReactNod
       setInstances(res.instances);
       setActiveCount(res.activeCount);
       setMaxActiveInstances(res.maxActiveInstancesPerUser);
-      setLastError(null);
     } catch {
       // Preserve last known state if transient failure
     } finally {

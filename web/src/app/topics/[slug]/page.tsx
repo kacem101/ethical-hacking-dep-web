@@ -3,8 +3,8 @@
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, BookCheck, FileText, ShieldCheck } from "lucide-react";
-import { apiFetch, ChallengeDetail, TopicDetail } from "@/lib/api";
+import { ArrowLeft, BookCheck, FileText, RefreshCw, ShieldCheck } from "lucide-react";
+import { apiFetch, ApiProblemError, ChallengeDetail, TopicDetail } from "@/lib/api";
 import { useAuth } from "@/components/AuthProvider";
 import { LabDock } from "@/components/LabDock";
 import { MarkdownView } from "@/components/MarkdownView";
@@ -20,16 +20,28 @@ function TopicWorkspaceContent() {
   const [selectedChallengeId, setSelectedChallengeId] = useState<string>("");
   const [challengeDetail, setChallengeDetail] = useState<ChallengeDetail | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const loadTopic = useCallback(async () => {
     if (!params.slug) return;
-    const data = await apiFetch<TopicDetail>(`/api/v1/topics/${params.slug}`);
-    setTopic(data);
-    const qsDoc = searchParams.get("doc");
-    setActiveDocSlug((prev) => qsDoc || prev || data.docs[0]?.slug || "");
-    const qsChal = searchParams.get("challenge");
-    setSelectedChallengeId((prev) => qsChal || prev || data.challenges[0]?.id || "");
-    setLoading(false);
+    try {
+      setLoadError(null);
+      const data = await apiFetch<TopicDetail>(`/api/v1/topics/${params.slug}`);
+      setTopic(data);
+      const qsDoc = searchParams.get("doc");
+      setActiveDocSlug((prev) => qsDoc || prev || data.docs[0]?.slug || "");
+      const qsChal = searchParams.get("challenge");
+      setSelectedChallengeId((prev) => qsChal || prev || data.challenges[0]?.id || "");
+    } catch (err) {
+      setTopic(null);
+      setLoadError(
+        err instanceof ApiProblemError
+          ? err.detail || err.title
+          : "Unable to load this topic. Check that the range API is reachable and try again."
+      );
+    } finally {
+      setLoading(false);
+    }
   }, [params.slug, searchParams]);
 
   const loadChallengeDetail = useCallback(async (cid: string) => {
@@ -37,8 +49,12 @@ function TopicWorkspaceContent() {
       setChallengeDetail(null);
       return;
     }
-    const detail = await apiFetch<ChallengeDetail>(`/api/v1/challenges/${cid}`);
-    setChallengeDetail(detail);
+    try {
+      const detail = await apiFetch<ChallengeDetail>(`/api/v1/challenges/${cid}`);
+      setChallengeDetail(detail);
+    } catch {
+      setChallengeDetail(null);
+    }
   }, []);
 
   useEffect(() => {
@@ -63,53 +79,72 @@ function TopicWorkspaceContent() {
 
   if (loading) {
     return (
-      <div className="space-y-4">
-        <div className="h-24 animate-pulse rounded-xl bg-[var(--eh-surface-1)]" />
-        <div className="h-96 animate-pulse rounded-xl bg-[var(--eh-surface-1)]" />
+      <div className="space-y-4" role="status" aria-label="Loading topic workspace">
+        <div className="eh-panel h-24 animate-pulse" />
+        <div className="eh-panel h-96 animate-pulse" />
       </div>
     );
   }
 
   if (!topic) {
     return (
-      <div className="rounded-xl border border-[var(--eh-border)] bg-[var(--eh-surface-1)] p-8 text-center">
-        <p className="text-sm text-[var(--eh-text-secondary)]">Topic not found.</p>
-        <Link href="/topics" className="mt-3 inline-block text-xs text-[var(--eh-accent)] underline">
-          Return to topics
-        </Link>
+      <div className="eh-panel p-8 text-center">
+        <p className="text-sm text-[var(--eh-text-secondary)]">
+          {loadError ?? "Topic not found."}
+        </p>
+        <div className="mt-4 flex flex-wrap justify-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setLoading(true);
+              void loadTopic();
+            }}
+            className="eh-btn eh-btn-primary"
+          >
+            <RefreshCw className="size-3.5" aria-hidden="true" />
+            <span>Retry</span>
+          </button>
+          <Link href="/topics" className="eh-btn eh-btn-secondary">
+            Return to topics
+          </Link>
+        </div>
       </div>
     );
   }
 
   const currentDoc = topic.docs.find((d) => d.slug === activeDocSlug) ?? topic.docs[0];
+  const docsRead = topic.docs.filter((d) => d.completed).length;
+  const labsSolved = topic.challenges.filter((c) => c.isSolved).length;
 
   return (
     <div className="space-y-6">
       <div>
         <Link
           href="/topics"
-          className="inline-flex min-h-9 items-center gap-1.5 text-xs font-medium text-[var(--eh-text-tertiary)] hover:text-[var(--eh-text-primary)]"
+          className="inline-flex min-h-10 items-center gap-1.5 text-xs font-medium text-[var(--eh-text-tertiary)] transition-colors hover:text-[var(--eh-text-primary)]"
         >
-          <ArrowLeft className="size-3.5" />
+          <ArrowLeft className="size-3.5" aria-hidden="true" />
           <span>All Topics</span>
         </Link>
-        <div className="mt-2 flex flex-wrap items-baseline justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-balance">{topic.title}</h1>
-            <p className="mt-1 max-w-3xl text-sm text-[var(--eh-text-tertiary)] text-pretty">{topic.summary}</p>
+        <div className="mt-1 flex flex-wrap items-end justify-between gap-4">
+          <div className="min-w-0">
+            <h1 className="text-2xl font-bold tracking-tight text-balance text-[var(--eh-text-primary)] sm:text-3xl">
+              {topic.title}
+            </h1>
+            <p className="mt-1.5 max-w-3xl text-sm leading-relaxed text-[var(--eh-text-tertiary)] text-pretty">
+              {topic.summary}
+            </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 font-mono-data text-xs">
-            <span className="rounded-md border border-sky-500/35 bg-sky-950/45 px-2.5 py-1 text-sky-200">
-              {topic.docs.filter((d) => d.completed).length}/{topic.docs.length} modules read
+            <span className="eh-badge eh-badge-info">
+              {docsRead}/{topic.docs.length} modules read
             </span>
             {topic.challenges.length > 0 && (
-              <span className="rounded-md border border-emerald-500/35 bg-emerald-950/45 px-2.5 py-1 text-emerald-200">
-                {topic.challenges.filter((c) => c.isSolved).length}/{topic.challenges.length} labs solved
+              <span className="eh-badge eh-badge-success">
+                {labsSolved}/{topic.challenges.length} labs solved
               </span>
             )}
-            <span className="rounded-md border border-[var(--eh-border)] bg-[var(--eh-surface-1)] px-2.5 py-1 uppercase text-[var(--eh-text-secondary)]">
-              {topic.pillar}
-            </span>
+            <span className="eh-badge eh-badge-neutral uppercase">{topic.pillar}</span>
           </div>
         </div>
       </div>
@@ -126,26 +161,30 @@ function TopicWorkspaceContent() {
 
       <div className="grid gap-6 lg:grid-cols-12">
         <section className="space-y-4 lg:col-span-7">
-          <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[var(--eh-border)] bg-[var(--eh-surface-1)] p-2">
+          <div
+            aria-label="Reading modules"
+            className="flex flex-wrap items-center gap-1.5 border border-[var(--eh-border)] bg-[var(--eh-surface-1)] p-2"
+          >
             {topic.docs.map((doc) => {
               const active = doc.slug === currentDoc?.slug;
               return (
                 <button
                   key={doc.id}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => setActiveDocSlug(doc.slug)}
-                  className={`inline-flex min-h-10 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors ${
+                  className={`inline-flex min-h-10 items-center gap-1.5 border px-3 text-xs font-medium transition-colors ${
                     active
                       ? "border-[var(--eh-border-strong)] bg-[var(--eh-surface-2)] text-[var(--eh-text-primary)]"
                       : doc.completed
-                        ? "border-sky-500/25 bg-sky-950/20 text-sky-200 hover:bg-sky-950/40"
-                        : "border-transparent text-[var(--eh-text-tertiary)] hover:text-[var(--eh-text-secondary)]"
+                        ? "border-[var(--eh-info-border)] bg-[var(--eh-info-bg)] text-[var(--eh-info-fg)] hover:border-[var(--eh-info-fg)]"
+                        : "border-transparent text-[var(--eh-text-tertiary)] hover:bg-[var(--eh-surface-2)] hover:text-[var(--eh-text-secondary)]"
                   }`}
                 >
                   {doc.completed ? (
-                    <BookCheck className="size-3.5 text-sky-400" />
+                    <BookCheck className="size-3.5" aria-hidden="true" />
                   ) : (
-                    <FileText className="size-3.5" />
+                    <FileText className="size-3.5" aria-hidden="true" />
                   )}
                   <span>{doc.title}</span>
                 </button>
@@ -154,22 +193,22 @@ function TopicWorkspaceContent() {
           </div>
 
           {currentDoc && (
-            <article className="rounded-xl border border-[var(--eh-border)] bg-[var(--eh-surface-1)] p-6">
+            <article className="eh-panel p-6">
               <div className="mb-5 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--eh-border)] pb-3 text-xs text-[var(--eh-text-tertiary)]">
                 <div className="flex items-center gap-3 font-mono-data">
                   <span>{currentDoc.readTimeMinutes} min read</span>
-                  <span>{currentDoc.difficulty}</span>
+                  <span className="uppercase">{currentDoc.difficulty}</span>
                 </div>
                 <button
                   type="button"
                   onClick={() => void handleMarkDocComplete(currentDoc.slug)}
-                  className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 font-medium transition-colors ${
+                  className={`eh-btn eh-btn-sm ${
                     currentDoc.completed
-                      ? "border border-sky-500/40 bg-sky-950/50 text-sky-200"
-                      : "border border-[var(--eh-border-strong)] bg-[var(--eh-surface-2)] text-[var(--eh-text-primary)] hover:bg-[#1e2736]"
+                      ? "border-[var(--eh-info-border)] bg-[var(--eh-info-bg)] text-[var(--eh-info-fg)] hover:border-[var(--eh-info-fg)]"
+                      : "eh-btn-secondary"
                   }`}
                 >
-                  <BookCheck className="size-3.5 text-sky-300" />
+                  <BookCheck className="size-3.5" aria-hidden="true" />
                   <span>{currentDoc.completed ? "Module Read" : "Mark module complete"}</span>
                 </button>
               </div>
@@ -182,22 +221,33 @@ function TopicWorkspaceContent() {
           {topic.challenges.length > 0 ? (
             <>
               {topic.challenges.length > 1 && (
-                <div className="flex flex-wrap gap-1.5 rounded-xl border border-[var(--eh-border)] bg-[var(--eh-surface-1)] p-2">
+                <div
+                  aria-label="Select challenge lab"
+                  className="flex flex-wrap gap-1.5 border border-[var(--eh-border)] bg-[var(--eh-surface-1)] p-2"
+                >
                   {topic.challenges.map((c) => (
                     <button
                       key={c.id}
                       type="button"
+                      aria-pressed={c.id === selectedChallengeId}
                       onClick={() => setSelectedChallengeId(c.id)}
-                      className={`inline-flex min-h-10 items-center gap-1.5 rounded-lg px-3 text-xs font-medium ${
+                      className={`inline-flex min-h-10 items-center gap-1.5 border px-3 text-xs font-medium transition-colors ${
                         c.id === selectedChallengeId
-                          ? "bg-[var(--eh-surface-2)] text-[var(--eh-text-primary)]"
-                          : "text-[var(--eh-text-tertiary)] hover:text-[var(--eh-text-secondary)]"
+                          ? "border-[var(--eh-border-strong)] bg-[var(--eh-surface-2)] text-[var(--eh-text-primary)]"
+                          : "border-transparent text-[var(--eh-text-tertiary)] hover:bg-[var(--eh-surface-2)] hover:text-[var(--eh-text-secondary)]"
                       }`}
                     >
-                      {c.activeInstance && <span className="size-1.5 animate-pulse rounded-full bg-teal-400" />}
+                      {c.activeInstance && (
+                        <span className="eh-live-dot text-[var(--eh-live-fg)]" aria-hidden="true" />
+                      )}
                       {c.isSolved && (
                         <ShieldCheck
-                          className={`size-3.5 ${c.isGuidedSolve ? "text-amber-300" : "text-emerald-300"}`}
+                          className={`size-3.5 ${
+                            c.isGuidedSolve
+                              ? "text-[var(--eh-warning-fg)]"
+                              : "text-[var(--eh-success-fg)]"
+                          }`}
+                          aria-hidden="true"
                         />
                       )}
                       <span>{c.title}</span>
@@ -217,16 +267,13 @@ function TopicWorkspaceContent() {
               )}
             </>
           ) : (
-            <div className="rounded-xl border border-[var(--eh-border)] bg-[var(--eh-surface-1)] p-6">
-              <h3 className="text-sm font-semibold">Reference Topic Module</h3>
+            <div className="eh-panel p-6">
+              <h3 className="text-sm font-semibold text-[var(--eh-text-primary)]">Reference Topic Module</h3>
               <p className="mt-1.5 text-xs leading-relaxed text-[var(--eh-text-tertiary)] text-pretty">
                 This topic focuses on foundational attack methodology and defense checklists. Ready to contribute a
                 hands-on container or K3s lab for it?
               </p>
-              <Link
-                href="/contribute"
-                className="mt-4 inline-flex min-h-10 items-center rounded-lg border border-[var(--eh-border-strong)] bg-[var(--eh-surface-2)] px-3 text-xs font-medium text-[var(--eh-text-primary)]"
-              >
+              <Link href="/contribute" className="eh-btn eh-btn-secondary mt-4">
                 Scaffold a lab with ehctl
               </Link>
             </div>
@@ -241,9 +288,9 @@ export default function TopicWorkspacePage() {
   return (
     <Suspense
       fallback={
-        <div className="space-y-4">
-          <div className="h-24 animate-pulse rounded-xl bg-[var(--eh-surface-1)]" />
-          <div className="h-96 animate-pulse rounded-xl bg-[var(--eh-surface-1)]" />
+        <div className="space-y-4" role="status" aria-label="Loading topic workspace">
+          <div className="eh-panel h-24 animate-pulse" />
+          <div className="eh-panel h-96 animate-pulse" />
         </div>
       }
     >

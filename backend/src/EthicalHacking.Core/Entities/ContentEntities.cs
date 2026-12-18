@@ -55,6 +55,7 @@ public sealed class Challenge
     public required string Summary { get; set; }
     public string LearningOutcomesJson { get; set; } = "[]";
     public string HintsJson { get; set; } = "[]";
+    public string GuidedStepsJson { get; set; } = "[]";
     public RuntimeDriverType Driver { get; set; }
     public string Protocol { get; set; } = "http";
     public int TtlMinutes { get; set; } = 60;

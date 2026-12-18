@@ -69,12 +69,18 @@ public sealed class CaddyRouteManager : IRouteManager, IDisposable
             var desiredIds = desiredRoutes.Select(r => r.RouteId).OrderBy(x => x, StringComparer.Ordinal).ToList();
             if (existingDynamic.SequenceEqual(desiredIds, StringComparer.Ordinal))
             {
-                // Verify upstreams didn't drift for identical IDs.
+                // Verify upstreams and proxy trust policy didn't drift for identical IDs.
                 var upstreamsMatch = desiredRoutes.All(d =>
                 {
                     var match = existingArray.FirstOrDefault(n => n?["@id"]?.GetValue<string>() == d.RouteId);
-                    var dial = match?["handle"]?[0]?["upstreams"]?[0]?["dial"]?.GetValue<string>();
-                    return string.Equals(dial, d.UpstreamDial, StringComparison.Ordinal);
+                    var handleArray = match?["handle"]?.AsArray();
+                    var proxyNode = handleArray?.FirstOrDefault(h => h?["handler"]?.GetValue<string>() == "reverse_proxy");
+                    var dial = proxyNode?["upstreams"]?[0]?["dial"]?.GetValue<string>();
+                    var hasTrustedProxies = proxyNode?["trusted_proxies"] is JsonArray { Count: > 0 };
+                    var hasConnForward = handleArray?.Any(h =>
+                        h?["handler"]?.GetValue<string>() == "headers" &&
+                        h?["request"]?["set"]?["X-Forwarded-Connection"] is not null) == true;
+                    return hasTrustedProxies && hasConnForward && string.Equals(dial, d.UpstreamDial, StringComparison.Ordinal);
                 });
                 if (upstreamsMatch)
                 {
@@ -116,14 +122,29 @@ public sealed class CaddyRouteManager : IRouteManager, IDisposable
         }
     }
 
-    private static JsonObject BuildCaddyRouteNode(RouteTarget route)
+    public static JsonObject BuildCaddyRouteNode(RouteTarget route)
     {
         var reverseProxy = new JsonObject
         {
             ["handler"] = "reverse_proxy",
+            ["trusted_proxies"] = new JsonArray("0.0.0.0/0", "::/0"),
             ["upstreams"] = new JsonArray(new JsonObject { ["dial"] = route.UpstreamDial })
         };
 
+        var handlers = new JsonArray
+        {
+            new JsonObject
+            {
+                ["handler"] = "headers",
+                ["request"] = new JsonObject
+                {
+                    ["set"] = new JsonObject
+                    {
+                        ["X-Forwarded-Connection"] = new JsonArray("{http.request.header.Connection}")
+                    }
+                }
+            }
+        };
         if (route.PreserveHost)
         {
             reverseProxy["headers"] = new JsonObject
@@ -137,6 +158,7 @@ public sealed class CaddyRouteManager : IRouteManager, IDisposable
                 }
             };
         }
+        handlers.Add(reverseProxy);
 
         return new JsonObject
         {
@@ -146,7 +168,7 @@ public sealed class CaddyRouteManager : IRouteManager, IDisposable
                 {
                     ["host"] = new JsonArray(route.HostHeader, $"{route.HostHeader}:8080")
                 }),
-            ["handle"] = new JsonArray(reverseProxy)
+            ["handle"] = handlers
         };
     }
 

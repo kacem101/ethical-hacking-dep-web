@@ -1,4 +1,5 @@
 import posixpath
+import urllib.parse
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
@@ -9,7 +10,8 @@ def read_flag() -> str:
 
 
 def normalize_matrix_path(raw_path: str) -> str:
-    segments = [seg.split(";")[0] for seg in raw_path.split("/")]
+    path_only = urllib.parse.urlsplit(raw_path).path.lstrip("/")
+    segments = [seg.split(";")[0] for seg in path_only.split("/")]
     return posixpath.normpath("/" + "/".join(segments))
 
 

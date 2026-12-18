@@ -149,6 +149,18 @@ class RangeApiClient:
                 client.post(f"/api/v1/challenges/{challenge_id}/writeup/reveal", headers=self._headers())
             )
 
+    def enable_mindset_guide(self, challenge_id: str) -> dict[str, Any]:
+        with httpx.Client(base_url=self.base_url, timeout=self._timeout) as client:
+            return self._handle(
+                client.post(f"/api/v1/challenges/{challenge_id}/guide/enable", headers=self._headers())
+            )
+
+    def next_mindset_step(self, challenge_id: str) -> dict[str, Any]:
+        with httpx.Client(base_url=self.base_url, timeout=self._timeout) as client:
+            return self._handle(
+                client.post(f"/api/v1/challenges/{challenge_id}/guide/next", headers=self._headers())
+            )
+
     def submit_flag(self, challenge_id: str, flag: str) -> dict[str, Any]:
         with httpx.Client(base_url=self.base_url, timeout=self._timeout) as client:
             return self._handle(

@@ -89,6 +89,7 @@ class HelpModal(ModalScreen[None]):
                     "  l           Launch selected challenge instance\n"
                     "  f           Submit EH{...} flag for selected challenge/lab\n"
                     "  o           Open/Reveal official Writeup & Study Notes\n"
+                    "  G           Open Guided Mindset Coach (non-spoiler research steps)\n"
                     "  m           Mark next unread reading module complete\n"
                     "  e / x / g   Extend (+30m) / Stop (confirm) / Stream SSE logs\n\n"
                     "Account & Admin Ops\n"
@@ -360,3 +361,136 @@ class InspectorModal(ModalScreen[None]):
 
     def action_close(self) -> None:
         self.dismiss(None)
+
+
+class MindsetGuideModal(ModalScreen[bool]):
+    """Progressive non-spoiler Recon -> Search -> Hypothesis coaching overlay."""
+
+    BINDINGS = [Binding("escape", "close", "Close"), Binding("q", "close", "Close")]
+
+    def __init__(self, client: Any, challenge: dict[str, Any], palette: ThemePalette) -> None:
+        super().__init__()
+        self._client = client
+        self._challenge = challenge
+        self._palette = palette
+        self._activated_now = False
+
+    def compose(self) -> ComposeResult:
+        title = str(self._challenge.get("title", self._challenge.get("id", "")))
+        with Vertical(classes="modal-surface-wide", id="modal-box"):
+            yield Label(f"Guided Mindset Coach · {title}", classes="modal-title")
+            yield Static(paint("… Loading guided mindset state…", self._palette.info), id="guide-status")
+            with VerticalScroll(id="guide-scroll"):
+                yield Static("", id="guide-steps-body")
+            with Horizontal(classes="modal-actions"):
+                yield Button("Close [Esc]", id="btn-guide-close")
+                yield Button("Enable Mindset Coach", classes="-primary", id="btn-guide-enable")
+                yield Button("Next Step", classes="-primary", id="btn-guide-next")
+
+    def on_mount(self) -> None:
+        self.query_one("#btn-guide-close", Button).focus()
+        self.query_one("#btn-guide-enable", Button).display = False
+        self.query_one("#btn-guide-next", Button).display = False
+        self.run_worker(self._load_state(), exclusive=True)
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == "btn-guide-enable":
+            self.run_worker(self._enable_guide(), exclusive=True)
+        elif event.button.id == "btn-guide-next":
+            self.run_worker(self._next_step(), exclusive=True)
+        else:
+            self.dismiss(self._activated_now)
+
+    def action_close(self) -> None:
+        self.dismiss(self._activated_now)
+
+    async def _load_state(self) -> None:
+        cid = str(self._challenge["id"])
+        try:
+            detail = await asyncio.to_thread(self._client.get_challenge, cid)
+            guide = detail.get("mindsetGuide") or {}
+            self._render_guide(guide, bool(detail.get("isSolved")))
+        except Exception as exc:
+            self.query_one("#guide-status", Static).update(
+                paint(f"× Unable to load Guided Mindset state: {exc}", self._palette.error)
+            )
+
+    async def _enable_guide(self) -> None:
+        cid = str(self._challenge["id"])
+        try:
+            guide = await asyncio.to_thread(self._client.enable_mindset_guide, cid)
+            self._activated_now = True
+            self._render_guide(guide, bool(self._challenge.get("isSolved")))
+        except Exception as exc:
+            self.query_one("#guide-status", Static).update(
+                paint(f"× Sign in [a] required or guide failed: {exc}", self._palette.error)
+            )
+
+    async def _next_step(self) -> None:
+        cid = str(self._challenge["id"])
+        try:
+            guide = await asyncio.to_thread(self._client.next_mindset_step, cid)
+            self._render_guide(guide, bool(self._challenge.get("isSolved")))
+        except Exception as exc:
+            self.query_one("#guide-status", Static).update(
+                paint(f"× Unable to unlock next step: {exc}", self._palette.error)
+            )
+
+    def _render_guide(self, guide: dict[str, Any], is_solved: bool) -> None:
+        p = self._palette
+        active = bool(guide.get("mindsetModeActive"))
+        unlocked = int(guide.get("unlockedCount") or 0)
+        total = int(guide.get("totalCount") or 0)
+        steps = list(guide.get("steps") or [])
+
+        status = self.query_one("#guide-status", Static)
+        body = self.query_one("#guide-steps-body", Static)
+        enable_btn = self.query_one("#btn-guide-enable", Button)
+        next_btn = self.query_one("#btn-guide-next", Button)
+
+        if total == 0:
+            status.update(paint("i No guided reasoning steps authored for this challenge yet.", p.text_secondary))
+            body.update("")
+            enable_btn.display = False
+            next_btn.display = False
+            return
+
+        if not active and not is_solved:
+            status.update(
+                paint(
+                    f"! Blackbox mode active ({total} coaching phases available). Enabling marks solves as Guided.",
+                    p.warning,
+                )
+            )
+            enable_btn.display = True
+            next_btn.display = False
+        else:
+            status.update(
+                paint(f"✓ Mindset Coaching · {unlocked}/{total} phases unlocked", p.info, bold=True)
+            )
+            enable_btn.display = False
+            next_btn.display = (not is_solved) and (unlocked < total)
+
+        lines: list[str] = []
+        for idx, step in enumerate(steps, start=1):
+            phase = str(step.get("phase", "recon")).upper()
+            stitle = str(step.get("title", ""))
+            is_open = bool(step.get("unlocked"))
+            badge = paint(f"[{idx}. {phase}]", p.info if is_open else p.text_muted, bold=is_open)
+            lines.append(f"{badge}  {paint(stitle, p.text_primary if is_open else p.text_muted, bold=is_open)}")
+            if is_open:
+                prompt = str(step.get("prompt") or "").strip()
+                keywords = list(step.get("searchKeywords") or [])
+                checkpoint = str(step.get("checkpointQuestion") or "").strip()
+                if prompt:
+                    lines.append(f"    {paint(prompt, p.text_secondary)}")
+                if keywords:
+                    kw_line = ", ".join(str(k) for k in keywords)
+                    lines.append(f"    {paint('Search:', p.warning, bold=True)} {paint(kw_line, p.category)}")
+                if checkpoint:
+                    lines.append(f"    {paint('Check:', p.selection, bold=True)} {paint(checkpoint, p.text_secondary)}")
+            else:
+                lines.append(f"    {paint('· Locked — unlock only when stuck.', p.text_muted)}")
+            lines.append("")
+
+        body.update("\n".join(lines).rstrip())

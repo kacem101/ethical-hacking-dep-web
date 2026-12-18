@@ -18,6 +18,31 @@ hints:
   - id: hint-1
     cost_points: 15
     text: Decode the issued JWT header and notice the 'kid' claim pointing inside /app/keys.
+guided_steps:
+  - id: recon-jwt-structure
+    phase: recon
+    title: Inspect issued token header and claim schema
+    prompt: Fetch an unprivileged guest token and base64url-decode both the JOSE header and payload claims without altering the signature first.
+    search_keywords:
+      - RFC 7515 JOSE header kid parameter
+      - JWT base64url structure debugging
+    checkpoint_question: What type of identifier appears in the token's kid field?
+  - id: hypothesis-key-lookup
+    phase: hypothesis
+    title: Reason about filesystem-backed Key ID lookups
+    prompt: Ask how a backend maps a relative key filename to disk bytes and which constant empty file exists on every POSIX container.
+    search_keywords:
+      - JWT kid directory traversal dev null
+      - HMAC empty key signature verification
+    checkpoint_question: What happens when HMAC-SHA256 verifies a token signed with a predictable zero-byte file?
+  - id: chain-object-auth
+    phase: chain
+    title: Map object-level vault identifiers across endpoints
+    prompt: Compare endpoints served for the guest user ID vs privileged vault IDs and verify whether claims match resource ownership.
+    search_keywords:
+      - OWASP API1 Broken Object Level Authorization
+      - JWT role claim authorization check
+    checkpoint_question: What claim changes are needed alongside forging the signature?
 runtime:
   driver: docker
   ttl_minutes: 60

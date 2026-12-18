@@ -1,0 +1,74 @@
+id: sqli-ledger-search
+topic_id: 03-web-injection-ssrf
+title: Bookshop Inventory Ledger Search
+pillar: web
+difficulty: easy
+points: 150
+tags:
+  - sqli
+  - sqlite
+  - union
+  - schema-discovery
+authors:
+  - name: Ethical Hacking Dept
+summary: Audit an online bookshop's catalog inventory search endpoint backed by SQLite to discover hidden administrative tables.
+learning_outcomes:
+  - Identify SQL query boundary breaks via behavioral input testing without error banners.
+  - Enumerate SQLite schema metadata via sqlite_master and extract protected tables via UNION inference.
+hints:
+  - id: hint-1
+    cost_points: 15
+    text: Check how GET /api/books?q=... behaves on unmatched quotes and compare column count against SQLite UNION queries.
+guided_steps:
+  - id: recon-catalog
+    phase: recon
+    title: Inspect catalog network calls and response shapes
+    prompt: Browse the bookshop page and watch Network requests when searching titles or filtering genres. Note which HTTP endpoints return structured JSON arrays.
+    search_keywords:
+      - browser devtools XHR JSON schema inspection
+      - SQLite web endpoint input testing
+    checkpoint_question: How many fields are returned per item in the catalog search JSON response?
+  - id: hypothesis-query-shape
+    phase: hypothesis
+    title: Test literal quoting vs SQL comment syntax
+    prompt: Send a single quote vs paired quotes and SQLite inline comments inside the query parameter to observe whether query filtering alters row counts or raises HTTP 500.
+    search_keywords:
+      - SQLite string concatenation vs prepared statement
+      - SQL UNION column count matching
+    checkpoint_question: Does breaking quote balance trigger an error or alter matched results?
+  - id: search-sqlite-schema
+    phase: search
+    title: Query SQLite schema metadata tables
+    prompt: Search how SQLite stores every table's schema definition in built-in system views once a UNION query matches the endpoint's exact column projection.
+    search_keywords:
+      - SQLite sqlite_master table schema query
+      - SQL UNION SELECT column alignment
+    checkpoint_question: Which table besides books exists in sqlite_master?
+runtime:
+  driver: docker
+  ttl_minutes: 60
+  entry_service: web
+  entry_port: 8080
+  protocol: http
+  services:
+    - name: web
+      image: eh-chal-sqli-ledger-search:local
+      dev_dockerfile: Dockerfile
+      network_tier: edge
+      read_only_rootfs: true
+      writable_tmpfs:
+        - /data
+        - /tmp
+      user: "1000:1000"
+      resources:
+        cpu: 0.5
+        memory_mb: 128
+        pids_limit: 64
+      healthcheck_path: /health
+flag:
+  mode: dynamic_file
+  flag_target_service: web
+  pattern: "EH{...}"
+solution:
+  writeup_path: solution/WRITEUP.md
+  verify_script: solution/verify.py

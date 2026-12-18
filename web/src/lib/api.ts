@@ -52,6 +52,23 @@ export interface HintItem {
   text?: string | null;
 }
 
+export interface GuidedStep {
+  id: string;
+  phase: string;
+  title: string;
+  unlocked: boolean;
+  prompt?: string | null;
+  searchKeywords: string[];
+  checkpointQuestion?: string | null;
+}
+
+export interface ChallengeGuideState {
+  mindsetModeActive: boolean;
+  unlockedCount: number;
+  totalCount: number;
+  steps: GuidedStep[];
+}
+
 export interface LabInstance {
   id: string;
   shortId: string;
@@ -93,6 +110,7 @@ export interface ChallengeDetail extends ChallengeSummary {
   hints: HintItem[];
   flagMode: string;
   activeInstance?: LabInstance | null;
+  mindsetGuide?: ChallengeGuideState | null;
 }
 
 export interface UserLabInstance {

@@ -1,0 +1,112 @@
+id: hop-by-hop-desync-ssti
+topic_id: 07-web-reasoning-and-chaining
+title: Gateway Hop-by-Hop Strip & HTTP Desync Chain
+pillar: web
+difficulty: insane
+points: 500
+tags:
+  - hop-by-hop
+  - request-smuggling
+  - crlf
+  - ssti
+  - chaining
+authors:
+  - name: Ethical Hacking Dept
+summary: Audit a three-tier EdgeDeploy preview gateway and isolate how RFC 9110 connection headers, internal HTTP framing, and template rendering interact across network hops.
+learning_outcomes:
+  - Identify RFC 9110 Connection hop-by-hop header stripping order-of-operations bugs at edge proxies.
+  - Chain CRLF/HTTP/1.1 keep-alive pipelined request desync across internal gateways into restricted template execution.
+hints:
+  - id: hint-1
+    cost_points: 50
+    text: Check how RFC 9110 treats header names placed inside the Connection header, and test whether gateway theme lookups handle CR/LF bytes cleanly.
+guided_steps:
+  - id: recon-gateway-layers
+    phase: recon
+    title: Inspect edge response headers and API contract
+    prompt: Examine JS bundles under /static/portal.js alongside HTTP headers and JSON errors returned across /api/v1/projects vs restricted preview endpoints.
+    search_keywords:
+      - HTTP response headers proxy boundary discovery
+      - Multi-tier API gateway architecture recon
+    checkpoint_question: Which error messages come from edge-proxy versus gateway?
+  - id: search-hop-by-hop
+    phase: search
+    title: Research RFC 9110 hop-by-hop header removal mechanics
+    prompt: Investigate what a compliant or semi-compliant HTTP proxy must do with header names specified in a caller's Connection header, and trace what happens if proxy-added security markers are stripped before forwarding.
+    search_keywords:
+      - RFC 9110 Section 7.6.1 Connection hop-by-hop headers
+      - Abusing HTTP hop-by-hop headers ACL bypass
+    checkpoint_question: If the edge proxy flags restricted requests via an internal header before processing Connection, what strips that flag?
+  - id: hypothesis-crlf-desync
+    phase: hypothesis
+    title: Probe downstream socket framing on theme rendering parameters
+    prompt: Once past the edge restriction, test how the gateway constructs downstream requests to internal render workers using theme identifiers and watch for pipelined HTTP responses.
+    search_keywords:
+      - HTTP/1.1 CRLF request line injection smuggling
+      - Pipelined keep-alive socket HTTP desync
+    checkpoint_question: Can CR/LF sequences inside an input parameter inject a second HTTP/1.1 request onto the internal socket?
+  - id: chain-worker-template
+    phase: chain
+    title: Reach internal compiler sink and bypass template filters
+    prompt: Identify the internal compiler route and payload schema expected by the downstream render worker, then evaluate template filtering safely in isolated Jinja2 context.
+    search_keywords:
+      - Jinja2 statement tag attr filter __globals__ bypass
+      - Internal microservice SSTI chaining
+    checkpoint_question: How do you ensure the internal gateway socket reads both pipelined responses cleanly?
+runtime:
+  driver: docker
+  ttl_minutes: 90
+  entry_service: edge-proxy
+  entry_port: 8080
+  protocol: http
+  services:
+    - name: render-worker
+      image: eh-chal-hop-by-hop-desync-worker:local
+      dev_dockerfile: worker/Dockerfile
+      network_tier: internal
+      read_only_rootfs: true
+      writable_tmpfs:
+        - /tmp
+      user: "1000:1000"
+      resources:
+        cpu: 0.25
+        memory_mb: 128
+        pids_limit: 48
+      healthcheck_path: /health
+    - name: gateway
+      image: eh-chal-hop-by-hop-desync-gateway:local
+      dev_dockerfile: gateway/Dockerfile
+      network_tier: internal
+      depends_on:
+        - render-worker
+      read_only_rootfs: true
+      writable_tmpfs:
+        - /tmp
+      user: "1000:1000"
+      resources:
+        cpu: 0.25
+        memory_mb: 128
+        pids_limit: 48
+      healthcheck_path: /health
+    - name: edge-proxy
+      image: eh-chal-hop-by-hop-desync-edge:local
+      dev_dockerfile: edge/Dockerfile
+      network_tier: both
+      depends_on:
+        - gateway
+      read_only_rootfs: true
+      writable_tmpfs:
+        - /tmp
+      user: "1000:1000"
+      resources:
+        cpu: 0.5
+        memory_mb: 128
+        pids_limit: 64
+      healthcheck_path: /health
+flag:
+  mode: dynamic_file
+  flag_target_service: render-worker
+  pattern: "EH{...}"
+solution:
+  writeup_path: solution/WRITEUP.md
+  verify_script: solution/verify.py
