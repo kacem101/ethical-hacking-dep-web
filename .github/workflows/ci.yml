@@ -77,10 +77,11 @@ jobs:
       - name: Install web dependencies
         run: pnpm --dir web install --frozen-lockfile || pnpm --dir web install
       - name: Lint, typecheck, and build web app
+        working-directory: web
         run: |
-          pnpm --dir web lint
-          pnpm --dir web tsc --noEmit
-          pnpm --dir web build
+          pnpm lint
+          pnpm exec tsc --noEmit
+          pnpm build
 
   build-shared-and-challenge-images:
     needs: [validate-content]
