@@ -186,6 +186,7 @@ public sealed class ContentSyncService(
                     challenge.Summary = manifest.Summary;
                     challenge.LearningOutcomesJson = JsonSerializer.Serialize(manifest.LearningOutcomes);
                     challenge.HintsJson = JsonSerializer.Serialize(manifest.Hints);
+                    challenge.GuidedStepsJson = JsonSerializer.Serialize(manifest.GuidedSteps);
                     challenge.Driver = ParseEnum<RuntimeDriverType>(manifest.Runtime.Driver, RuntimeDriverType.Docker);
                     challenge.Protocol = manifest.Runtime.Protocol;
                     challenge.TtlMinutes = manifest.Runtime.TtlMinutes;

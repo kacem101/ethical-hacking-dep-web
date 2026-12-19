@@ -1,0 +1,75 @@
+id: mass-assignment-role-chain
+topic_id: 02-web-auth-access-control
+title: TeamVault Multi-Tenant Profile & Export Chain
+pillar: web
+difficulty: medium
+points: 250
+tags:
+  - mass-assignment
+  - auth
+  - bola
+  - js-recon
+  - hmac
+authors:
+  - name: Ethical Hacking Dept
+summary: Analyze client-side scripts and profile mutation endpoints in a multi-tenant SaaS workspace to escalate scopes and export restricted organization audit logs.
+learning_outcomes:
+  - Read frontend JavaScript assets to map undocumented API schemas and client-derived integrity checks.
+  - Understand why naive denylists on incoming JSON bodies fail to stop mass assignment on companion permission properties.
+hints:
+  - id: hint-1
+    cost_points: 25
+    text: Inspect /static/app.js and /static/export-client.js to find all fields accepted by profile PATCH and how export headers are computed.
+guided_steps:
+  - id: recon-client-js
+    phase: recon
+    title: Audit loaded frontend scripts and API schemas
+    prompt: View page source or browser Network scripts to read every client JavaScript file and identify all REST endpoints and headers used by the workspace UI.
+    search_keywords:
+      - JavaScript bundle reconnaissance API endpoint discovery
+      - REST API mass assignment PATCH profile
+    checkpoint_question: Which two endpoints exist in client scripts besides workspace listing?
+  - id: hypothesis-profile-merge
+    phase: hypothesis
+    title: Probe server-side property filtering on PATCH /api/v2/profile
+    prompt: Compare the fields returned by GET /api/v2/profile against which properties PATCH rejects vs silently persists.
+    search_keywords:
+      - OWASP API3 Broken Object Property Level Authorization
+      - Mass assignment blacklist bypass scopes permissions
+    checkpoint_question: If role is blocked by a denylist, what sibling authorization property controls export access?
+  - id: chain-export-signature
+    phase: chain
+    title: Inspect export integrity verification across tenants
+    prompt: Examine how export-client.js generates X-Export-Sig and test whether organization scoping is enforced server-side against listed tenants.
+    search_keywords:
+      - Client-side HMAC signing anti-pattern
+      - Multi-tenant BOLA IDOR missing org ownership check
+    checkpoint_question: Why can any caller holding org:export sign requests for another tenant slug?
+runtime:
+  driver: docker
+  ttl_minutes: 60
+  entry_service: web
+  entry_port: 8080
+  protocol: http
+  services:
+    - name: web
+      image: eh-chal-mass-assignment-role-chain:local
+      dev_dockerfile: Dockerfile
+      network_tier: edge
+      read_only_rootfs: true
+      writable_tmpfs:
+        - /data
+        - /tmp
+      user: "1000:1000"
+      resources:
+        cpu: 0.5
+        memory_mb: 128
+        pids_limit: 64
+      healthcheck_path: /health
+flag:
+  mode: dynamic_file
+  flag_target_service: web
+  pattern: "EH{...}"
+solution:
+  writeup_path: solution/WRITEUP.md
+  verify_script: solution/verify.py

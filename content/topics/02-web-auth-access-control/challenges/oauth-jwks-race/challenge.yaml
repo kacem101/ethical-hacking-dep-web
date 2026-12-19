@@ -1,0 +1,104 @@
+id: oauth-jwks-race
+topic_id: 02-web-auth-access-control
+title: CloudShop OIDC Federation & Coupon TOCTOU Race
+pillar: web
+difficulty: hard
+points: 350
+tags:
+  - jwt
+  - oidc
+  - jku
+  - race-condition
+  - toctou
+authors:
+  - name: Ethical Hacking Dept
+summary: Audit an OIDC-integrated e-commerce storefront with a user snippet API and coupon credit redemption workflow gating access to an internal license vault.
+learning_outcomes:
+  - Identify fragile jku URL origin validation in OIDC/JWT consumers bridged via same-origin JSON storage.
+  - Exploit non-atomic read-sleep-write coupon redemption checks using concurrent HTTP requests.
+hints:
+  - id: hint-1
+    cost_points: 35
+    text: Check how POST /api/sso/callback validates the JWT jku header and test whether /api/coupons/claim handles parallel requests atomically.
+guided_steps:
+  - id: recon-oidc-flow
+    phase: recon
+    title: Trace SSO authentication and public store endpoints
+    prompt: Read client JavaScript under /static/auth.js and fetch /.well-known metadata on the store to map JWT token formats, header fields, and JSON endpoints.
+    search_keywords:
+      - OIDC jku header JWT validation vulnerability
+      - OpenID Connect openid-configuration jwks_uri
+    checkpoint_question: Which JOSE header specifies where store-web fetches public verification keys?
+  - id: hypothesis-jku-host
+    phase: hypothesis
+    title: Test jku URL origin checks against self-hosted JSON routes
+    prompt: Inspect how the store accepts user-authored JSON snippets and probe what hostname or substring rules the SSO callback enforces on jku URLs.
+    search_keywords:
+      - JWT jku SSRF substring URL validation bypass
+      - RS256 JWK self-signed token forgery
+    checkpoint_question: Can a public JSON snippet route satisfy the jku check cleanly inside the range network?
+  - id: chain-coupon-race
+    phase: chain
+    title: Audit credit checks for TOCTOU concurrency windows
+    prompt: Compare VIP starting credits against the vault unlock cost and test whether promo code redemption prevents parallel requests from passing the check simultaneously.
+    search_keywords:
+      - HTTP race condition TOCTOU limit overrun
+      - SQLite SELECT UPDATE non-atomic race window
+    checkpoint_question: What happens when 8 concurrent threads submit the same promo code at once?
+runtime:
+  driver: docker
+  ttl_minutes: 60
+  entry_service: store-web
+  entry_port: 8080
+  protocol: http
+  services:
+    - name: idp
+      image: eh-chal-oauth-jwks-race-idp:local
+      dev_dockerfile: idp/Dockerfile
+      network_tier: internal
+      read_only_rootfs: true
+      writable_tmpfs:
+        - /tmp
+      user: "1000:1000"
+      resources:
+        cpu: 0.25
+        memory_mb: 128
+        pids_limit: 48
+      healthcheck_path: /health
+    - name: vault
+      image: eh-chal-oauth-jwks-race-vault:local
+      dev_dockerfile: vault/Dockerfile
+      network_tier: internal
+      read_only_rootfs: true
+      writable_tmpfs:
+        - /tmp
+      user: "1000:1000"
+      resources:
+        cpu: 0.25
+        memory_mb: 96
+        pids_limit: 48
+      healthcheck_path: /health
+    - name: store-web
+      image: eh-chal-oauth-jwks-race-web:local
+      dev_dockerfile: web/Dockerfile
+      network_tier: both
+      depends_on:
+        - idp
+        - vault
+      read_only_rootfs: true
+      writable_tmpfs:
+        - /data
+        - /tmp
+      user: "1000:1000"
+      resources:
+        cpu: 0.5
+        memory_mb: 192
+        pids_limit: 96
+      healthcheck_path: /health
+flag:
+  mode: dynamic_file
+  flag_target_service: vault
+  pattern: "EH{...}"
+solution:
+  writeup_path: solution/WRITEUP.md
+  verify_script: solution/verify.py

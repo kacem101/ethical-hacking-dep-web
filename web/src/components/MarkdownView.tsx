@@ -23,31 +23,32 @@ export function MarkdownView({ content }: { content: string }) {
             <h3 className="mt-4 text-sm font-semibold text-[var(--eh-text-primary)]">{children}</h3>
           ),
           p: ({ children }) => <p className="leading-relaxed text-[var(--eh-text-secondary)]">{children}</p>,
+          a: ({ children, href }) => (
+            <a href={href} target="_blank" rel="noreferrer" className="eh-link">
+              {children}
+            </a>
+          ),
+          strong: ({ children }) => (
+            <strong className="font-semibold text-[var(--eh-text-primary)]">{children}</strong>
+          ),
           ul: ({ children }) => <ul className="list-disc space-y-1.5 pl-5">{children}</ul>,
           ol: ({ children }) => <ol className="list-decimal space-y-1.5 pl-5">{children}</ol>,
+          li: ({ children }) => <li className="leading-relaxed">{children}</li>,
           code: ({ className, children }) => {
             const isBlock = Boolean(className);
             if (isBlock) {
-              return (
-                <code className="block overflow-x-auto rounded-lg border border-[var(--eh-border)] bg-[var(--eh-inset)] p-3.5 font-mono-data text-xs leading-relaxed text-emerald-300">
-                  {children}
-                </code>
-              );
+              return <code className="eh-code-block">{children}</code>;
             }
-            return (
-              <code className="rounded border border-[var(--eh-border)] bg-[var(--eh-inset)] px-1.5 py-0.5 font-mono-data text-xs text-emerald-300">
-                {children}
-              </code>
-            );
+            return <code className="eh-code-inline">{children}</code>;
           },
           pre: ({ children }) => <pre className="my-2">{children}</pre>,
           blockquote: ({ children }) => (
-            <blockquote className="rounded-lg border border-[var(--eh-border)] bg-[var(--eh-surface-2)] px-4 py-2.5 text-xs text-[var(--eh-text-secondary)]">
+            <blockquote className="eh-panel-inset border-l-2 border-l-[var(--eh-info-fg)] px-4 py-2.5 text-xs text-[var(--eh-text-secondary)]">
               {children}
             </blockquote>
           ),
           table: ({ children }) => (
-            <div className="overflow-x-auto rounded-lg border border-[var(--eh-border)]">
+            <div className="overflow-x-auto border border-[var(--eh-border)]">
               <table className="w-full text-left text-xs">{children}</table>
             </div>
           ),

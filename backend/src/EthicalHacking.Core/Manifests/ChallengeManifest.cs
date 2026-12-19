@@ -29,6 +29,7 @@ public sealed class ChallengeManifest
     public string Summary { get; set; } = string.Empty;
     public List<string> LearningOutcomes { get; set; } = [];
     public List<HintManifest> Hints { get; set; } = [];
+    public List<GuidedStepManifest> GuidedSteps { get; set; } = [];
     public RuntimeManifest Runtime { get; set; } = new();
     public FlagManifest Flag { get; set; } = new();
     public SolutionManifest Solution { get; set; } = new();
@@ -54,6 +55,16 @@ public sealed class HintManifest
     public string Id { get; set; } = string.Empty;
     public int CostPoints { get; set; }
     public string Text { get; set; } = string.Empty;
+}
+
+public sealed class GuidedStepManifest
+{
+    public string Id { get; set; } = string.Empty;
+    public string Phase { get; set; } = "recon";
+    public string Title { get; set; } = string.Empty;
+    public string Prompt { get; set; } = string.Empty;
+    public List<string> SearchKeywords { get; set; } = [];
+    public string CheckpointQuestion { get; set; } = string.Empty;
 }
 
 public sealed class RuntimeManifest

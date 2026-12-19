@@ -1,0 +1,73 @@
+id: ssti-jinja-sandbox
+topic_id: 03-web-injection-ssrf
+title: LedgerForge Invoice Template Studio
+pillar: web
+difficulty: medium
+points: 250
+tags:
+  - ssti
+  - jinja2
+  - introspection
+  - filter-bypass
+authors:
+  - name: Ethical Hacking Dept
+summary: Audit an invoice customization preview engine built on Jinja2 that blocks common template markers via superficial string filtering.
+learning_outcomes:
+  - Identify template engine syntax via expression evaluation probes rather than error dumps.
+  - Bypass substring filters using Jinja2 statement delimiters, filter attributes, and Python object introspection.
+hints:
+  - id: hint-1
+    cost_points: 25
+    text: Jinja2 supports statement delimiters {% ... %} alongside {{ ... }} and provides |attr(...) for dynamic attribute lookups.
+guided_steps:
+  - id: recon-invoice-preview
+    phase: recon
+    title: Observe invoice field rendering and filter rejections
+    prompt: Inspect POST /api/invoice/preview behavior across the company, amount, and footer note fields. Check which input tokens trigger 400 filtering errors vs silent rendering.
+    search_keywords:
+      - SSTI server-side template injection detection probes
+      - Jinja2 delimiters expression vs statement
+    checkpoint_question: Which field is interpreted as dynamic markup rather than plain escaped text?
+  - id: search-jinja-syntax
+    phase: search
+    title: Research alternative Jinja2 tags and attribute accessors
+    prompt: When standard output braces and double underscores are blocked, look up Jinja2 statement tags and built-in filters that access attributes dynamically via strings.
+    search_keywords:
+      - Jinja2 statement tag print expression
+      - Jinja2 attr filter SSTI underscore bypass
+    checkpoint_question: How can you join strings cleanly in Jinja2 without writing consecutive underscores?
+  - id: hypothesis-mro-read
+    phase: hypothesis
+    title: Navigate Python runtime builtins from template context helpers
+    prompt: Search which built-in Jinja2 functions expose Python globals and how built-in functions can be resolved dynamically without banned function keywords.
+    search_keywords:
+      - Jinja2 lipsum __globals__ __builtins__
+      - Python read /run/secrets/eh_flag via SSTI
+    checkpoint_question: Which template object holds __globals__ referencing Python __builtins__?
+runtime:
+  driver: docker
+  ttl_minutes: 60
+  entry_service: web
+  entry_port: 8080
+  protocol: http
+  services:
+    - name: web
+      image: eh-chal-ssti-jinja-sandbox:local
+      dev_dockerfile: Dockerfile
+      network_tier: edge
+      read_only_rootfs: true
+      writable_tmpfs:
+        - /tmp
+      user: "1000:1000"
+      resources:
+        cpu: 0.5
+        memory_mb: 128
+        pids_limit: 64
+      healthcheck_path: /health
+flag:
+  mode: dynamic_file
+  flag_target_service: web
+  pattern: "EH{...}"
+solution:
+  writeup_path: solution/WRITEUP.md
+  verify_script: solution/verify.py

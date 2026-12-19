@@ -1,0 +1,104 @@
+id: proxy-cache-deception
+topic_id: 01-web-http-foundations
+title: CDN Cache Key & Origin Routing Confusion
+pillar: web
+difficulty: medium
+points: 250
+tags:
+  - web-cache-deception
+  - caching
+  - proxy-headers
+  - path-normalization
+authors:
+  - name: Ethical Hacking Dept
+summary: Investigate an edge caching proxy fronting a SaaS analytics portal where a support-review workflow visits reported paths as an ops admin.
+learning_outcomes:
+  - Distinguish edge cache key eligibility rules from origin URL routing behavior.
+  - Chain web cache deception with an authenticated support preview workflow without modifying cache headers.
+hints:
+  - id: hint-1
+    cost_points: 25
+    text: Compare X-Cache response headers between /api/account/me and URLs ending in static asset extensions.
+guided_steps:
+  - id: recon-cache-headers
+    phase: recon
+    title: Observe caching behavior across static vs dynamic routes
+    prompt: Inspect response headers (X-Cache, Cache-Control, Age) on /, /assets/app.js, and /api/account/me to identify what triggers edge caching.
+    search_keywords:
+      - HTTP X-Cache HIT MISS Age headers
+      - CDN static extension caching heuristics
+    checkpoint_question: What property of a request path causes cdn-cache to store a response?
+  - id: hypothesis-origin-routing
+    phase: hypothesis
+    title: Probe origin path matching with appended asset suffixes
+    prompt: Check how the origin server routes paths that extend an authenticated API endpoint with an unknown static-looking tail segment.
+    search_keywords:
+      - Web cache deception origin path mapping
+      - PortSwigger web cache deception delimiters
+    checkpoint_question: Does /api/account/me/anything.css return 404 or your dynamic account profile, and is it cached?
+  - id: chain-support-preview
+    phase: chain
+    title: Trigger the ops reviewer workflow over a deceptive path
+    prompt: Notice what the UI glitch reporter asks ops-viewer to visit, and think about what lands in cdn-cache right after the ops admin fetches your crafted relative path.
+    search_keywords:
+      - Web cache deception authenticated session leak
+      - Cache-Control private no-store defense
+    checkpoint_question: Whose credentials get stored under the cached URL key after ops review runs?
+runtime:
+  driver: docker
+  ttl_minutes: 60
+  entry_service: cdn-cache
+  entry_port: 8080
+  protocol: http
+  services:
+    - name: origin
+      image: eh-chal-proxy-cache-deception-origin:local
+      dev_dockerfile: origin/Dockerfile
+      network_tier: internal
+      read_only_rootfs: true
+      writable_tmpfs:
+        - /tmp
+      user: "1000:1000"
+      resources:
+        cpu: 0.25
+        memory_mb: 128
+        pids_limit: 48
+      healthcheck_path: /health
+    - name: ops-bot
+      image: eh-chal-proxy-cache-deception-bot:local
+      dev_dockerfile: bot/Dockerfile
+      network_tier: internal
+      depends_on:
+        - origin
+      read_only_rootfs: true
+      writable_tmpfs:
+        - /tmp
+      user: "1000:1000"
+      resources:
+        cpu: 0.25
+        memory_mb: 96
+        pids_limit: 48
+      healthcheck_path: /health
+    - name: cdn-cache
+      image: eh-chal-proxy-cache-deception-cache:local
+      dev_dockerfile: cache/Dockerfile
+      network_tier: both
+      depends_on:
+        - origin
+        - ops-bot
+      read_only_rootfs: true
+      writable_tmpfs:
+        - /tmp
+      user: "1000:1000"
+      resources:
+        cpu: 0.25
+        memory_mb: 128
+        pids_limit: 48
+      healthcheck_path: /health
+flag:
+  mode: dynamic_file
+  flag_target_service: origin
+  pattern: "EH{...}"
+solution:
+  writeup_path: solution/WRITEUP.md
+  verify_script: solution/verify.py

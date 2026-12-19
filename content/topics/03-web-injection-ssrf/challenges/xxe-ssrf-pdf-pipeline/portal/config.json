@@ -1,0 +1,6 @@
+{
+  "service": "receipt-portal",
+  "signerEndpoint": "http://signer:9000/internal/seal",
+  "signerAuthHeader": "X-Signer-Auth",
+  "signerAuthValue": "sv-doc-signer-auth-8841"
+}

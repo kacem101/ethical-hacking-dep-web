@@ -4,5 +4,5 @@ WORKDIR /app
 COPY server.py /app/server.py
 RUN chown -R 1000:1000 /app
 USER 1000:1000
-EXPOSE 8080
+EXPOSE 80
 CMD ["python3", "/app/server.py"]

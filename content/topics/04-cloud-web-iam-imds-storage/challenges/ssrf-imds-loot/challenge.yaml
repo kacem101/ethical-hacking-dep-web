@@ -2,8 +2,8 @@ id: ssrf-imds-loot
 topic_id: 04-cloud-web-iam-imds-storage
 title: SSRF to Cloud Bucket Loot
 pillar: cloud
-difficulty: medium
-points: 250
+difficulty: easy
+points: 150
 tags:
   - ssrf
   - imds
@@ -19,6 +19,31 @@ hints:
   - id: hint-1
     cost_points: 20
     text: Try requesting http://imds.internal/latest/meta-data/iam/security-credentials/ via /fetch?url=...
+guided_steps:
+  - id: recon-fetcher
+    phase: recon
+    title: Probe the URL fetcher and error boundaries
+    prompt: Observe how the web endpoint validates URL schemes and handles unreachable vs private internal targets.
+    search_keywords:
+      - Server-Side Request Forgery SSRF entry point
+      - Cloud instance metadata service discovery
+    checkpoint_question: What scheme requirements and error messages appear on invalid targets?
+  - id: search-imds-tree
+    phase: search
+    title: Walk standard cloud metadata hierarchy
+    prompt: Investigate the directory hierarchy served by IMDSv1 root endpoints and trace down toward IAM security credentials.
+    search_keywords:
+      - AWS IMDSv1 latest meta-data iam security-credentials
+      - Temporary STS credentials structure
+    checkpoint_question: Which fields in the role credentials payload identify internal services and access tokens?
+  - id: chain-storage-token
+    phase: chain
+    title: Pivot from IMDS credentials to internal object storage
+    prompt: Observe how the preview endpoint forwards optional caller parameters when talking to the returned storage origin.
+    search_keywords:
+      - Cloud SSRF S3 bucket lateral movement
+      - IMDSv2 PUT token defense
+    checkpoint_question: How does the storage tier authenticate requests routed via SSRF?
 runtime:
   driver: docker
   ttl_minutes: 60

@@ -1,0 +1,22 @@
+id: 07-web-reasoning-and-chaining
+title: Black-Box Web Recon, Desync & Multi-Stage Chaining
+order: 7
+pillar: web
+summary: Develop an attacker and defender systems mindset by mapping unfamiliar web stacks, spotting subtle parser differentials, and chaining primitives without clues.
+prerequisites:
+  - 01-web-http-foundations
+  - 02-web-auth-access-control
+  - 03-web-injection-ssrf
+skill_tags:
+  - recon
+  - parser-differential
+  - hop-by-hop
+  - crypto-oracle
+  - blind-sqli
+  - chaining
+learning_objectives:
+  - Systematically map unfamiliar web surfaces via JavaScript assets, headers, error differentials, and schema behavior.
+  - Identify RFC 9110 hop-by-hop header discrepancies and HTTP/1.1 framing/CRLF injection flaws across multi-hop proxies.
+  - Exploit and remediate second-order SQL injection and block-cipher padding oracles as chained primitives.
+maintainers:
+  - Ethical Hacking Dept

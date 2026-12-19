@@ -2,8 +2,8 @@ id: dmz-proxy-pivot
 topic_id: 05-net-web-dns-tls-proxies-pivoting
 title: DMZ Proxy Misrouting & Internal Pivot
 pillar: net
-difficulty: medium
-points: 200
+difficulty: easy
+points: 150
 tags:
   - reverse-proxy
   - path-normalization
@@ -18,6 +18,23 @@ hints:
   - id: hint-1
     cost_points: 20
     text: Notice how the DMZ proxy checks prefix '/internal' on the raw path while the backend normalizes '..;/' segments.
+guided_steps:
+  - id: recon-dmz-boundary
+    phase: recon
+    title: Compare proxy ACL rejections with upstream responses
+    prompt: Contrast the HTTP status and body when requesting blocked paths vs ordinary public paths to separate edge proxy logic from backend routing.
+    search_keywords:
+      - Reverse proxy path confusion ACL bypass
+      - RFC 3986 path segment matrix parameters
+    checkpoint_question: Which exact string rules appear to trigger a 403 at the edge?
+  - id: hypothesis-canonicalization
+    phase: hypothesis
+    title: Reason about semicolon matrix normalization mismatches
+    prompt: Investigate how upstream path canonicalizers strip matrix parameters before normalizing dot segments when a raw string filter ignores semicolons.
+    search_keywords:
+      - Orange Tsai Breaking Parser Logic ..;
+      - Path traversal matrix parameter normalization
+    checkpoint_question: How can a segment avoid matching literal '/internal' or '/../' at the proxy yet resolve upstream?
 runtime:
   driver: docker
   ttl_minutes: 60

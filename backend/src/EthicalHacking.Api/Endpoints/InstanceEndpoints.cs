@@ -20,6 +20,53 @@ public static class InstanceEndpoints
     {
         var group = app.MapGroup("/api/v1").WithTags("Instances").RequireAuthorization();
 
+        group.MapGet("/instances", async (
+            bool? includeInactive,
+            HttpContext http,
+            RangeDbContext db,
+            IOptions<RangeOptions> rangeOpts,
+            CancellationToken ct) =>
+        {
+            var userId = http.User.GetUserId();
+            var showAll = includeInactive == true;
+
+            var rows = await (
+                from i in db.LabInstances
+                join c in db.Challenges on i.ChallengeId equals c.Id into cj
+                from c in cj.DefaultIfEmpty()
+                where i.UserId == userId &&
+                      (showAll || i.Status == InstanceStatus.Running || i.Status == InstanceStatus.Starting)
+                orderby i.CreatedAtUtc descending
+                select new
+                {
+                    Instance = i,
+                    ChallengeTitle = c != null ? c.Title : i.ChallengeId,
+                    TopicId = c != null ? c.TopicId : "",
+                    Pillar = c != null ? c.Pillar.ToString().ToLowerInvariant() : "web"
+                })
+                .Take(showAll ? 25 : 20)
+                .ToListAsync(ct);
+
+            var dtos = rows.Select(r => new UserLabInstanceDto(
+                r.Instance.Id,
+                r.Instance.ShortId,
+                r.Instance.ChallengeId,
+                r.ChallengeTitle,
+                r.TopicId,
+                r.Pillar,
+                r.Instance.Driver.ToString().ToLowerInvariant(),
+                r.Instance.Protocol,
+                r.Instance.AccessUrl,
+                r.Instance.HostHeader,
+                r.Instance.Status.ToString().ToLowerInvariant(),
+                r.Instance.ErrorDetail,
+                r.Instance.CreatedAtUtc,
+                r.Instance.ExpiresAtUtc)).ToList();
+
+            var activeCount = dtos.Count(d => d.Status is "running" or "starting");
+            return Results.Ok(new UserInstancesResponse(activeCount, rangeOpts.Value.MaxActiveInstancesPerUser, dtos));
+        });
+
         group.MapPost("/challenges/{challengeId}/instances", async (
             string challengeId,
             HttpContext http,
@@ -186,27 +233,41 @@ public static class InstanceEndpoints
         {
             var userId = http.User.GetUserId();
             var inst = await db.LabInstances.FirstOrDefaultAsync(i => i.Id == id, ct);
-            if (inst is null) return Results.Problem(title: "Instance not found", statusCode: 404);
+            if (inst is null) return Results.Problem(title: "Instance not found", detail: $"No lab instance '{id}' exists.", statusCode: 404);
             if (inst.UserId != userId && !http.User.IsAdmin()) return Results.Forbid();
+
+            // Detach teardown from the browser request token so dialog dismissal/navigation cannot abort cleanup mid-way.
+            using var stopCts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            var stopCt = stopCts.Token;
 
             var driver = drivers.FirstOrDefault(d => d.DriverType == inst.Driver);
             if (driver is not null && !string.IsNullOrEmpty(inst.RuntimeRef))
             {
-                await driver.StopAsync(inst, ct);
+                try
+                {
+                    await driver.StopAsync(inst, stopCt);
+                }
+                catch (Exception ex)
+                {
+                    return Results.Problem(
+                        title: "Failed to stop lab runtime",
+                        detail: $"Runtime cleanup failed for {inst.ShortId}: {ex.Message}",
+                        statusCode: StatusCodes.Status502BadGateway);
+                }
             }
 
             inst.Status = InstanceStatus.Expired;
-            inst.StoppedAtUtc = DateTimeOffset.UtcNow;
-            await allocator.ReleaseAsync(inst.Id, ct);
+            inst.StoppedAtUtc ??= DateTimeOffset.UtcNow;
+            await allocator.ReleaseAsync(inst.Id, stopCt);
 
-            var routes = await db.RouteRecords.Where(r => r.InstanceId == inst.Id).ToListAsync(ct);
+            var routes = await db.RouteRecords.Where(r => r.InstanceId == inst.Id).ToListAsync(stopCt);
             db.RouteRecords.RemoveRange(routes);
-            await db.SaveChangesAsync(ct);
+            await db.SaveChangesAsync(stopCt);
 
             var desired = await db.RouteRecords
                 .Select(r => new RouteTarget(r.RouteId, r.HostHeader, r.UpstreamDial, r.PreserveHost))
-                .ToListAsync(ct);
-            await router.ReconcileRoutesAsync(desired, ct);
+                .ToListAsync(stopCt);
+            await router.ReconcileRoutesAsync(desired, stopCt);
 
             eventBus.Publish(inst.Id, new InstanceEventMessage("stopped", "Lab instance stopped cleanly.", "expired", DateTimeOffset.UtcNow));
             return Results.NoContent();

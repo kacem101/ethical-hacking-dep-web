@@ -108,54 +108,56 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       <Dialog.Root open={modalOpen} onOpenChange={setModalOpen}>
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-40 bg-black/75" />
-          <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[94vw] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-xl border border-[var(--eh-border-strong)] bg-[var(--eh-surface-1)] p-6 shadow-xl focus:outline-none">
-            <div className="flex items-center justify-between gap-4">
-              <Dialog.Title className="text-lg font-semibold text-balance">
+          <Dialog.Overlay className="eh-overlay" />
+          <Dialog.Content className="eh-dialog w-[94vw] max-w-md p-6 focus:outline-none">
+            <div className="flex items-start justify-between gap-4">
+              <Dialog.Title className="text-lg font-bold tracking-tight text-balance text-[var(--eh-text-primary)]">
                 {mode === "login" ? "Sign in to Ethical Hacking" : "Create member account"}
               </Dialog.Title>
               <Dialog.Close asChild>
                 <button
                   type="button"
                   aria-label="Close authentication dialog"
-                  className="inline-flex size-10 items-center justify-center rounded-lg text-[var(--eh-text-tertiary)] hover:bg-[var(--eh-surface-2)] hover:text-[var(--eh-text-primary)]"
+                  className="inline-flex size-10 shrink-0 items-center justify-center text-[var(--eh-text-tertiary)] transition-colors hover:bg-[var(--eh-surface-2)] hover:text-[var(--eh-text-primary)]"
                 >
-                  <X className="size-4" />
+                  <X className="size-4" aria-hidden="true" />
                 </button>
               </Dialog.Close>
             </div>
 
-            <Dialog.Description className="mt-1 text-sm text-[var(--eh-text-tertiary)] text-pretty">
+            <Dialog.Description className="mt-1.5 text-sm leading-relaxed text-[var(--eh-text-tertiary)] text-pretty">
               {mode === "login"
                 ? "Sign in to launch isolated labs, submit EH{...} flags, and track your skill matrix."
                 : "First registered account on a fresh node becomes Admin for range operations."}
             </Dialog.Description>
 
-            <div className="mt-4 grid grid-cols-2 gap-2 rounded-lg bg-[var(--eh-inset)] p-1 border border-[var(--eh-border)]">
+            <div className="mt-4 grid grid-cols-2 border border-[var(--eh-border)] bg-[var(--eh-inset)] p-0.5">
               <button
                 type="button"
+                aria-pressed={mode === "login"}
                 onClick={() => {
                   setMode("login");
                   setError(null);
                 }}
-                className={`min-h-10 rounded-md text-sm font-medium transition-colors ${
+                className={`min-h-10 border-b-2 text-sm font-medium transition-colors ${
                   mode === "login"
-                    ? "bg-[var(--eh-surface-2)] text-[var(--eh-text-primary)]"
-                    : "text-[var(--eh-text-tertiary)] hover:text-[var(--eh-text-secondary)]"
+                    ? "border-[var(--eh-accent)] bg-[var(--eh-surface-1)] text-[var(--eh-text-primary)]"
+                    : "border-transparent text-[var(--eh-text-tertiary)] hover:text-[var(--eh-text-primary)]"
                 }`}
               >
                 Sign in
               </button>
               <button
                 type="button"
+                aria-pressed={mode === "register"}
                 onClick={() => {
                   setMode("register");
                   setError(null);
                 }}
-                className={`min-h-10 rounded-md text-sm font-medium transition-colors ${
+                className={`min-h-10 border-b-2 text-sm font-medium transition-colors ${
                   mode === "register"
-                    ? "bg-[var(--eh-surface-2)] text-[var(--eh-text-primary)]"
-                    : "text-[var(--eh-text-tertiary)] hover:text-[var(--eh-text-secondary)]"
+                    ? "border-[var(--eh-accent)] bg-[var(--eh-surface-1)] text-[var(--eh-text-primary)]"
+                    : "border-transparent text-[var(--eh-text-tertiary)] hover:text-[var(--eh-text-primary)]"
                 }`}
               >
                 Register
@@ -164,65 +166,81 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
             <form onSubmit={handleSubmit} className="mt-4 space-y-3">
               <div>
-                <label className="mb-1 block text-xs font-medium text-[var(--eh-text-secondary)]">
+                <label
+                  htmlFor="auth-username"
+                  className="mb-1.5 block text-xs font-medium text-[var(--eh-text-secondary)]"
+                >
                   {mode === "login" ? "Username or email" : "Username"}
                 </label>
                 <input
+                  id="auth-username"
                   type="text"
                   required
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   placeholder="handle"
-                  className="h-11 w-full rounded-lg border border-[var(--eh-border)] bg-[var(--eh-inset)] px-3 text-sm text-[var(--eh-text-primary)] focus:border-[var(--eh-accent)] focus:outline-none"
+                  className="eh-input"
                 />
               </div>
 
               {mode === "register" && (
                 <>
                   <div>
-                    <label className="mb-1 block text-xs font-medium text-[var(--eh-text-secondary)]">
+                    <label
+                      htmlFor="auth-email"
+                      className="mb-1.5 block text-xs font-medium text-[var(--eh-text-secondary)]"
+                    >
                       Email
                     </label>
                     <input
+                      id="auth-email"
                       type="email"
                       required
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="member@club.org"
-                      className="h-11 w-full rounded-lg border border-[var(--eh-border)] bg-[var(--eh-inset)] px-3 text-sm text-[var(--eh-text-primary)] focus:border-[var(--eh-accent)] focus:outline-none"
+                      className="eh-input"
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs font-medium text-[var(--eh-text-secondary)]">
+                    <label
+                      htmlFor="auth-github"
+                      className="mb-1.5 block text-xs font-medium text-[var(--eh-text-secondary)]"
+                    >
                       GitHub handle (optional, links PR contributions)
                     </label>
                     <input
+                      id="auth-github"
                       type="text"
                       value={github}
                       onChange={(e) => setGithub(e.target.value)}
                       placeholder="@octocat"
-                      className="h-11 w-full rounded-lg border border-[var(--eh-border)] bg-[var(--eh-inset)] px-3 text-sm text-[var(--eh-text-primary)] focus:border-[var(--eh-accent)] focus:outline-none"
+                      className="eh-input"
                     />
                   </div>
                 </>
               )}
 
               <div>
-                <label className="mb-1 block text-xs font-medium text-[var(--eh-text-secondary)]">
+                <label
+                  htmlFor="auth-password"
+                  className="mb-1.5 block text-xs font-medium text-[var(--eh-text-secondary)]"
+                >
                   Password (min 8 chars)
                 </label>
                 <input
+                  id="auth-password"
                   type="password"
                   required
                   minLength={8}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="h-11 w-full rounded-lg border border-[var(--eh-border)] bg-[var(--eh-inset)] px-3 text-sm text-[var(--eh-text-primary)] focus:border-[var(--eh-accent)] focus:outline-none"
+                  className="eh-input"
                 />
               </div>
 
               {error && (
-                <p role="alert" className="rounded-lg border border-red-500/30 bg-red-950/40 px-3 py-2 text-xs text-red-300">
+                <p role="alert" className="eh-alert eh-alert-danger">
                   {error}
                 </p>
               )}
@@ -230,7 +248,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               <button
                 type="submit"
                 disabled={submitting}
-                className="mt-2 h-11 w-full rounded-lg bg-[var(--eh-accent)] text-sm font-semibold text-slate-950 transition-colors hover:bg-[var(--eh-accent-hover)] disabled:opacity-50 active:scale-[0.98]"
+                className="eh-btn eh-btn-primary mt-2 h-11 w-full"
               >
                 {submitting ? "Working..." : mode === "login" ? "Sign in" : "Create account"}
               </button>
